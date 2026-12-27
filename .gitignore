@@ -1,0 +1,21 @@
+bin/
+obj/
+dist/
+*.zip
+*.save
+*.log
+*.blend1
+__pycache__/
+
+# renders of concept/mill.py and previews of the bundle build
+/concept/raw/
+/concept/concept_*.png
+# photos found on the web, only for reference
+/concept/silo_examples.png
+# holds a screenshot of the game
+/size_plan.png
+# earlier versions of the model and of the mod
+/concept/v1/
+/concept/v2/
+# written by concept/mill.py -- export yard
+/unity/MillExport/

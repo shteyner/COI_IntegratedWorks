@@ -1,0 +1,14 @@
+{
+  "id": "SteelMill",
+  "version": "0.0.10",
+  "display_name": "Steel Mill (prototype)",
+  "authors": [ "shteyner" ],
+  "description_short": "Prototype of a large steel mill with a hall for a train station. For a first look only.",
+  "description_long": "",
+  "min_game_version": "0.8.8",
+  "can_add_to_saved_game": true,
+  "can_remove_from_saved_game": false,
+  "primary_dlls": [ "0Harmony.dll", "SteelMill.dll" ],
+  "primary_mod_class_name": "SteelMill.MillMod",
+  "non_locking_dll_load": true
+}
