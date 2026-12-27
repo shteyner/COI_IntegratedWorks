@@ -11,6 +11,7 @@ using Mafi.Core.Entities.Static;
 using Mafi.Core.Factory.Machines;
 using Mafi.Core.Products;
 using Mafi.Core.Prototypes;
+using Mafi.Core.Research;
 using Mafi.Core.Syncers;
 using Mafi.Localization;
 using Mafi.Unity.Ui;
@@ -40,6 +41,12 @@ internal static class MillStrings {
     internal static readonly LocStr Going = Loc.Str(P + "SystemGoing", "Being taken down", "state of a system of the steel mill; short");
     internal static readonly LocStr Off = Loc.Str(P + "SystemOff", "Not built", "state of a system of the steel mill; short");
     internal static readonly LocStr NeedsCleaning = Loc.Str(P + "NeedsCleaning", "Needs exhaust cleaning", "state of the electrode production of a steel mill: it cannot be built without the exhaust cleaning; short");
+    internal static readonly LocStr NeedsResearch = Loc.Str(P + "NeedsResearch", "Not researched", "state of a system of a mill: it cannot be built before a certain research; short");
+    internal static readonly LocStr1 ResearchFor = Loc.Str1(P + "ResearchFor", "Needs the research \"{0}\".", "why a system of a mill cannot be built yet, {0} is the title of a research in the research tree");
+    internal static readonly LocStr ResearchName = Loc.Str(P + "Research__name", "Integrated mills", "title of a research node: large buildings that hold all of the steel or copper production");
+    internal static readonly LocStr ResearchDesc = Loc.Str(P + "Research__desc",
+        "All of the steel or copper production in a single building, with a train station under its roof. Made for large islands. More systems for the mills, such as exhaust cleaning or arc furnaces, come with later research.", "description of the research 'Integrated mills'");
+    internal static readonly LocStr1 ForMills = Loc.Str1(P + "ForMills", "Mills: {0}", "what a research brings for the steel mill and the copper mill, {0} is the name of a system, for example 'Mills: Exhaust cleaning'");
     private static readonly LocStr s_cleaning = Loc.Str(P + "Cleaning", "Exhaust cleaning", "name of a system of the steel mill: a bag filter and a scrubber; short");
     private static readonly LocStr s_cleaningTooltip = Loc.Str(P + "Cleaning__tooltip",
         "A bag filter and a scrubber for the exhaust of all lines. A fifth of the pollution is left and sulfur is won. Takes more water, electricity and workers.", "explains the system 'Exhaust cleaning' of the steel mill");
@@ -189,7 +196,9 @@ internal static class MillUi {
             MillOption option = MillKinds.Options[i];
             LocStr name = MillStrings.Of(option, false).name;
             MachineProto turned() => mill() == null ? null : MillKinds.With(now(), MillKinds.Turn(goal(), option));
-            bool isClosed() => option == MillOption.Electrodes && (goal() & MillOption.Cleaning) == 0;
+            bool needsCleaning() => option == MillOption.Electrodes && (goal() & MillOption.Cleaning) == 0;
+            ResearchNodeProto missing() => turned() is MachineProto to && MillKinds.TryGet(to, out MillKind kind) ? MillResearch.Missing(kind.Options) : null;
+            bool isClosed() => needsCleaning() || missing() != null;
 
             var state = new Label();
             ButtonIcon button = new ButtonIcon(Button.ToggleGroup, MillData.IconOf(option)).Medium().Toggleable();
@@ -198,8 +207,9 @@ internal static class MillUi {
                 if (!isClosed() && turned() is MachineProto to) window.ScheduleCommand(new ReplaceEntityCmd(mill(), to));
             }, allowKeyPresses: false);
             Label about = new Label().TextOverflow(TextOverflow.Wrap).MaxWidth(360.px());
+            Label research = new Label().TextOverflow(TextOverflow.Wrap).MaxWidth(360.px()).Color(Theme.WarningColor);
             var cost = new ReplaceCostRow(window.Context.AssetsManager);
-            button.FloaterInteractive(new Column(2.pt()) { new Title(name).AlignSelfStretch(), about, cost }.AlignItemsStretch());
+            button.FloaterInteractive(new Column(2.pt()) { new Title(name).AlignSelfStretch(), about, research, cost }.AlignItemsStretch());
             window.Observe(() => now().IsCopper).Do(copper => about.Value(MillStrings.Of(option, copper).about.AsFormatted));
             window.Observe(turned).Observe(() => mill()?.Prototype).Observe(() => mill()?.ConstructionState).Do((to, from, _) => {
                 bool costs = to != null && from != null && to != from;           // the way back costs nothing
@@ -207,8 +217,12 @@ internal static class MillUi {
                 if (costs && mill() is Machine own) cost.Value(window.Context.UpgradesManager.GetCostToReplaceForUi(own, to, isMove: false));
             });
             window.Observe(isClosed).Do(closed => button.Enabled(!closed));
-            window.Observe(() => now().Has(option)).Observe(() => (goal() & option) != 0).Observe(isClosed).Do((there, wanted, closed) => {
-                state.Value((there ? wanted ? MillStrings.On : MillStrings.Going : wanted ? MillStrings.Coming : closed ? MillStrings.NeedsCleaning : MillStrings.Off).AsFormatted);
+            window.Observe(missing).Do(node => {
+                research.Visible(node != null);
+                if (node != null) research.Value(MillStrings.ResearchFor.Format(node.Strings.Name.AsFormatted));
+            });
+            window.Observe(() => now().Has(option)).Observe(() => (goal() & option) != 0).Observe(needsCleaning).Observe(() => MillResearch.Missing(option) != null).Do((there, wanted, dirty, unknown) => {
+                state.Value((there ? wanted ? MillStrings.On : MillStrings.Going : wanted ? MillStrings.Coming : unknown ? MillStrings.NeedsResearch : dirty ? MillStrings.NeedsCleaning : MillStrings.Off).AsFormatted);
                 state.Color(there != wanted ? Theme.WarningColor : there ? Theme.PositiveColor : Theme.InactiveColor);
             });
             var row = new Row(2.pt()) { new ToggleButtonGroupRow { button }, new Column { new Label(name).FontBold(), state }.AlignItemsStart() }.AlignItemsCenter();

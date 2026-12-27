@@ -86,6 +86,7 @@ public static partial class Sim {
         if (Environment.GetEnvironmentVariable("OLD") != null) return Old();
         var unl = Resolver.Resolve<UnlockedProtosDb>();
         if (Environment.GetEnvironmentVariable("DUMP") != null) return Dump();
+        if (Environment.GetEnvironmentVariable("RESEARCH") != null) return Research(unl);
         string millId = Environment.GetEnvironmentVariable("MILL") ?? "IntegratedWorks_Steel";         // or MILL=IntegratedWorks_Copper
         { var mp = db.Get<MachineProto>(new MachineProto.ID(millId)).Value; say("the mill can be built in the loaded save without research: " + mp.IsUnlocked + ", recipes unlocked " + mp.Recipes.AsEnumerable().Count(q => q.IsUnlocked)); }
         { var all = db.All<MachineProto>().Where(q => q.Id.Value.StartsWith(Cu ? "IntegratedWorks_Copper" : "IntegratedWorks_Steel")).ToList(); say("kinds of the mill: " + all.Count + ", unlocked " + all.Count(q => q.IsUnlocked) + ", recipes unlocked " + all.Sum(q => q.Recipes.AsEnumerable().Count(w => w.IsUnlocked)) + ", in the toolbar " + string.Join(" ", db.All<MachineProto>().Where(q => q.Id.Value.StartsWith("IntegratedWorks_") && q.Graphics.Categories.IsNotEmpty).Select(q => q.Id.Value))); }
@@ -614,6 +615,35 @@ public static partial class Sim {
         double with2 = time("vanilla"); foreach (var e in made) kill(e); list.Clear(); step(); double none2 = time("nothing again");
         var again = (Machine)put(proto, new Tile2i(o.X + 44, o.Y + 10), z); list.Add(again); double with3 = time("mill again");
         say("PERF RESULT " + (full ? "all options" : "no options") + ": mill " + (with1 - none1).ToString("0") + " / " + (with3 - none2).ToString("0") + " us a tick, vanilla " + (with2 - (none1 + none2) / 2).ToString("0") + " us a tick"); return 0;
+    }
+    /// What the research tree says about the mills, and what it unlocks step by step.
+    static int Research(UnlockedProtosDb unl) {
+        var rm = Resolver.Resolve<Mafi.Core.Research.ResearchManager>();
+        foreach (var n in rm.AllNodes.AsEnumerable()) say("NODE " + n.Proto.Id + " " + n.Proto.GridPosition.X + " " + n.Proto.GridPosition.Y + " " + n.Proto.ResearchDuration.Months.ToIntRounded() + " " + string.Join(",", n.Proto.Parents.AsEnumerable().Select(q => q.Id.Value)));
+        Func<string, Mafi.Core.Research.ResearchNode> node = id => rm.AllNodes.AsEnumerable().First(q => q.Proto.Id.Value == id);
+        Func<bool, List<MachineProto>> kinds = copper => db.All<MachineProto>().Where(q => q.Id.Value.StartsWith(copper ? "IntegratedWorks_Copper" : "IntegratedWorks_Steel")).ToList();
+        Func<string> open = () => "steel " + kinds(false).Count(q => q.IsUnlocked) + " of " + kinds(false).Count + ", copper " + kinds(true).Count(q => q.IsUnlocked) + " of " + kinds(true).Count + ", recipes of the plain ones " + db.Get<MachineProto>(new MachineProto.ID("IntegratedWorks_Steel")).Value.Recipes.AsEnumerable().Count(q => q.IsUnlocked) + "/" + db.Get<MachineProto>(new MachineProto.ID("IntegratedWorks_Copper")).Value.Recipes.AsEnumerable().Count(q => q.IsUnlocked);
+        string own = "IntegratedWorks_Research"; var ownNode = node(own);
+        say("own node '" + ownNode.Proto.Strings.Name + "': " + ownNode.Proto.Strings.DescShort + " | " + ownNode.State + ", cost " + ownNode.ScienceCost + " against " + node("ResearchAdvancedSmelting").ScienceCost + ", lab " + ownNode.LabRequired + ", at " + ownNode.GridPosition + ", icons " + ownNode.Proto.Graphics.IconsProtos.Length);
+        string[] later = { "ResearchExhaustFiltration", "ResearchCarbonDioxideRecycling", "ResearchArcFurnace2", "ResearchPowerGeneration4", "ResearchIndustrialMixerT2", "ResearchStorage4", "ResearchDatacenter" };
+        if (Environment.GetEnvironmentVariable("RESEARCH") == "2") {         // the save has all of the vanilla research done: take back what the systems need
+            foreach (string id in later) { var n = node(id); foreach (string part in new[] { "State", "TimesResearched" }) { object v = part == "State" ? (object)Mafi.Core.Research.ResearchNodeState.NotResearched : 0; var pr = n.GetType().GetProperty(part, All); if (pr != null) pr.SetValue(n, v, null); else n.GetType().GetField(part, All).SetValue(n, v); } ((Lyst<Mafi.Core.Research.ResearchNode>)priv(rm, "m_researchedNodes")).Remove(n); }
+            unl.Lock(db.All<Mafi.Core.Research.TechnologyProto>().Where(q => q.Id.Value.StartsWith("IntegratedWorks")).ToList());
+        }
+        Func<string, bool> can = id => db.Get<MachineProto>(new MachineProto.ID("IntegratedWorks_" + id)).Value.IsUnlocked;
+        say("at the start: " + open());
+        var there = em.GetAllEntitiesOfType<Machine>().FirstOrDefault(q => q.Prototype.Id.Value.StartsWith("IntegratedWorks_"));
+        if (there != null) { say("a mill of the save: " + there.Prototype.Id + " " + there.ConstructionState + " " + there.CurrentState); }
+        Func<int, string> turn = o => { var c = cmd(new ReplaceEntityCmd(there, db.Get<MachineProto>(new MachineProto.ID("IntegratedWorks_Steel" + (o == 0 ? "" : "_" + o))).Value)); return (c.HasError ? "refused" : "taken"); };
+        if (there != null && there.Prototype.Id.Value.StartsWith("IntegratedWorks_Steel")) say("switch to cleaning before any research: " + turn(1));
+        foreach (string id in new[] { own }.Concat(later)) {
+            var n = node(id); bool had = n.State == Mafi.Core.Research.ResearchNodeState.Researched;
+            if (!had) ((Mafi.Core.Research.IResearchNodeFriend)n).ResearchOneLevelAndApply(unl, Resolver.Resolve<Mafi.Core.UnlockingTree.INodeUnlocker>(), Resolver.Resolve<Mafi.Core.PropertiesDb.IPropertiesDb>());
+            step(); say((had ? "had  " : "done ") + id + " '" + n.Proto.Strings.Name + "' brings " + string.Join("; ", n.Units.AsEnumerable().Where(q => !q.HideInUI).OfType<Mafi.Core.UnlockingTree.ProtoUnlock>().SelectMany(q => q.UnlockedProtos.AsEnumerable()).Where(q => q.Id.Value.StartsWith("IntegratedWorks")).Select(q => q.Strings.Name + "")) + " -> " + open() + "; with cleaning " + can("Steel_1") + ", and electrodes " + can("Steel_3") + ", arc " + can("Steel_4") + ", crushing " + can("Steel_32") + ", acid " + can("Copper_128") + ", all " + can("Copper_511"));
+            if (there != null && there.Prototype.Id.Value.StartsWith("IntegratedWorks_Steel")) { if (id == own) say("   cleaning " + turn(1)); if (id == "ResearchExhaustFiltration") say("   arc " + turn(4)); }
+            if (id == "ResearchArcFurnace2" && Environment.GetEnvironmentVariable("RESEARCH") == "2") { Save("half"); say("saved half way"); return 0; }
+        }
+        return 0;
     }
     static void insta(bool on) { cmd(new Mafi.Core.Utils.SetInstaBuildCmd(on)); say("instant building " + constr.IsInstaBuildEnabled); }
     /// Every way the mill can be turned: one click, ports, change of a product, removal, the click again.

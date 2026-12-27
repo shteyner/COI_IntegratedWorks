@@ -2,7 +2,7 @@ param([string]$GameRoot = "C:\Program Files (x86)\Steam\steamapps\common\Captain
 
 $ErrorActionPreference = "Stop"
 $here = $PSScriptRoot
-$libs = "C:\work\COI_mods\BucketWheelExcavator\Libs"             # only read
+$libs = Join-Path $here "Libs"
 $managed = Join-Path $GameRoot "Captain of Industry_Data\Managed"
 $csc = (Get-ChildItem "C:\Program Files (x86)\Microsoft Visual Studio\*\*\MSBuild\Current\Bin\Roslyn\csc.exe" | Select-Object -Last 1).FullName
 $dist = Join-Path $here "dist\IntegratedWorks"

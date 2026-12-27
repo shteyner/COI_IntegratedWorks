@@ -76,6 +76,7 @@ internal static class MillKinds {
     };
 
     internal static int Count => s_kinds.Count;
+    internal static IEnumerable<(MachineProto mill, MillKind kind)> All => s_kinds.Select(pair => ((MachineProto)pair.Key, pair.Value));
 
     internal static void Clear() {                               // the game makes all buildings anew for every game it loads
         s_kinds.Clear();

@@ -38,7 +38,10 @@ public sealed class MillMod : IMod {
     public void RegisterPrototypes(ProtoRegistrator registrator) => registrator.RegisterData<MillData>();
     public void RegisterDependencies(DependencyResolverBuilder depBuilder, ProtosDb protosDb, bool gameWasLoaded) { }
     public void EarlyInit(DependencyResolver resolver) { }
-    public void Initialize(DependencyResolver resolver, bool gameWasLoaded) => MillUi.Stations = resolver.Resolve<MillStations>();
+    public void Initialize(DependencyResolver resolver, bool gameWasLoaded) {
+        MillUi.Stations = resolver.Resolve<MillStations>();
+        MillResearch.Watch(resolver.Resolve<UnlockedProtosDb>());
+    }
     public void MigrateJsonConfig(VersionSlim savedVersion, Dict<string, object> savedValues) { }
     public void Dispose() { }
 

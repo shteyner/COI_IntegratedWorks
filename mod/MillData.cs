@@ -115,6 +115,7 @@ internal sealed class MillData : IModData {
             }
         Log.Info($"IntegratedWorks: {MillKinds.Count} kinds of mills with {s_layouts.Count} layouts in {clock.ElapsedMilliseconds} ms");
         s_layouts.Clear();
+        MillResearch.Register(registrator);
     }
 
     private static void addRecipe(ProtoRegistrator registrator, MachineProto mill, MillKind kind, MillRun run, int kw) {
