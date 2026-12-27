@@ -57,6 +57,7 @@ public sealed class MillMod : IMod {
                 if (i < 2) boxes[i].center += Vector3.forward * MillData.Yard;
                 else UnityEngine.Object.DestroyImmediate(boxes[i]);                                  // the yard
         }
+        MillLods.Add(__result);
         MillMaterials.Dress(__result, ___m_assetsDb);
         MillSmoke.Add(__result, ___m_assetsDb, kind);
     }

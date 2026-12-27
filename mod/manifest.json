@@ -1,6 +1,6 @@
 {
   "id": "SteelMill",
-  "version": "0.0.10",
+  "version": "0.0.12",
   "display_name": "Steel Mill (prototype)",
   "authors": [ "shteyner" ],
   "description_short": "Prototype of a large steel mill with a hall for a train station. For a first look only.",

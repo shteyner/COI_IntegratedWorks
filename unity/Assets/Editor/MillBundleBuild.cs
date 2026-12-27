@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace SteelMill.Editor {
     /// <summary>MillExport/mill.bin (concept/export_mill.py) -> prefab and bundle. Materials "SM_name" only carry textures.</summary>
@@ -25,7 +26,7 @@ namespace SteelMill.Editor {
                 imp.alphaSource = ms ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
                 imp.wrapMode = TextureWrapMode.Repeat;
                 imp.mipmapEnabled = true;
-                imp.maxTextureSize = 1024;
+                imp.maxTextureSize = 512;                                   // as most buildings of the game; 1024 took four times the memory
                 imp.SaveAndReimport();
             }
             // one prefab: the mill with a yard; for a mill of the first version the mod takes the yard away and moves the rest back
@@ -74,12 +75,12 @@ namespace SteelMill.Editor {
 
         private static GameObject Read() {
             var root = new GameObject("SteelMill");
-            int tris = 0;
+            int tris = 0, moving = 0, draws = 0;
+            float off = 0f;
             using (var r = new BinaryReader(File.OpenRead(Path.Combine(Application.dataPath, "..", "MillExport", "mill.bin")))) {
                 string Str() => Encoding.ASCII.GetString(r.ReadBytes(r.ReadInt32()));
                 Vector3 Vec() => new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-                for (int count = r.ReadInt32(); count > 0; count--) {
-                    string name = Str();
+                void Shape(string name, out Mesh mesh, out Material[] materials) {
                     int subs = r.ReadInt32();
                     var pos = new List<Vector3>();
                     var normals = new List<Vector3>();
@@ -99,7 +100,7 @@ namespace SteelMill.Editor {
                         indices.Add(index);
                         tris += index.Length / 3;
                     }
-                    var mesh = new Mesh { name = "Mill_" + name };
+                    mesh = new Mesh { name = "Mill_" + name };
                     if (pos.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
                     mesh.SetVertices(pos);
                     mesh.SetNormals(normals);
@@ -109,14 +110,168 @@ namespace SteelMill.Editor {
                     mesh.RecalculateTangents();
                     mesh.RecalculateBounds();
                     AssetDatabase.CreateAsset(mesh, $"{Dir}/Meshes/{name}.asset");
+                    materials = used.ToArray();
+                }
+                GameObject Add(string name, Transform to, Mesh mesh, Material[] materials) {
                     var go = new GameObject(name);
-                    go.transform.SetParent(root.transform, false);
+                    go.transform.SetParent(to, false);
                     go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                    go.AddComponent<MeshRenderer>().sharedMaterials = used.ToArray();
+                    go.AddComponent<MeshRenderer>().sharedMaterials = materials;
+                    return go;
+                }
+                for (int count = r.ReadInt32(); count > 0; count--) {
+                    string name = Str();
+                    Shape(name, out Mesh mesh, out Material[] materials);
+                    Transform group = Add(name, root.transform, mesh, materials).transform;
+                    string line = $"MILL {name}: {materials.Length} materials, triangles {mesh.triangles.Length / 3}";
+                    for (int level = 1; level <= Thin.Length; level++) {                    // the same from afar, without what is thinner than a pixel there
+                        Mesh less = Without(mesh, materials, Thin[level - 1], out Material[] left);
+                        less.name = "Mill_" + name + "_lod" + level;
+                        AssetDatabase.CreateAsset(less, $"{Dir}/Meshes/{name}_lod{level}.asset");
+                        Add("lod" + level, group, less, left);
+                        line += $" -> {less.triangles.Length / 3} ({left.Length} materials)";
+                    }
+                    Debug.Log(line);
+                    foreach (MeshFilter one in group.GetComponentsInChildren<MeshFilter>()) Pack(one.sharedMesh);
+                    for (int kinds = r.ReadInt32(); kinds > 0; kinds--) {                   // what moves with this group: MillMotion.cs finds it by the names
+                        string kind = Str();
+                        var part = (MillPart)System.Enum.Parse(typeof(MillPart), kind);
+                        var places = new Vector3[r.ReadInt32()];
+                        for (int i = 0; i < places.Length; i++) {
+                            places[i] = Vec();
+                            foreach (float t in new[] { 0f, 7.3f, 21.9f }) {
+                                var there = new Matrix4x4();
+                                for (int k = 0; k < 16; k++) there[k] = r.ReadSingle();
+                                off = Mathf.Max(off, Distance(MillPoses.At(part, i, t), there));
+                            }
+                        }
+                        Shape(kind, out Mesh own, out Material[] ownMaterials);
+                        Pack(own);
+                        for (int i = 0; i < places.Length; i++) {
+                            GameObject go = Add(kind + "_" + i, group, own, ownMaterials);
+                            MillPose pose = MillPoses.At(part, i, 0f);
+                            go.transform.localPosition = places[i] + pose.Offset;
+                            go.transform.localRotation = pose.Turn;
+                            go.transform.localScale = pose.Scale;
+                            go.SetActive(pose.Visible);
+                            if (own.bounds.size.magnitude < 6f || MillPoses.IsStream(part)) go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                            moving++;
+                            draws += ownMaterials.Length;
+                        }
+                    }
                 }
             }
-            Debug.Log($"MILL {root.transform.childCount} objects, {tris} triangles");
+            Debug.Log($"MILL {root.transform.childCount} objects with {root.GetComponentsInChildren<MeshRenderer>(true).Sum(x => x.sharedMaterials.Length)} materials, {moving} moving parts with {draws}, {tris} triangles, poses differ from Blender by {off:0.00000}");
+            if (off > 0.01f) throw new System.InvalidOperationException("MillPoses.cs and pose() in concept/mill.py do not agree");
             return root;
+        }
+
+        /// <summary>How far a pose is from the one Blender has, by the corners of a cube of a metre; hidden things have no size there.</summary>
+        private static float Distance(MillPose pose, Matrix4x4 there) {
+            if (!pose.Visible) return ((Vector3)there.GetColumn(0)).magnitude;
+            Matrix4x4 here = Matrix4x4.TRS(pose.Offset, pose.Turn, pose.Scale);
+            float most = 0f;
+            for (int i = 0; i < 8; i++) {
+                var corner = new Vector3(i & 1, i >> 1 & 1, i >> 2);
+                most = Mathf.Max(most, (here.MultiplyPoint3x4(corner) - there.MultiplyPoint3x4(corner)).magnitude);
+            }
+            return most;
+        }
+
+        /// <summary>Metres: what is left out of the two models for far away, see MillLods in the mod.</summary>
+        private static readonly float[] Thin = { 0.15f, 0.5f };
+
+        /// <summary>The mesh without its thin pieces. A piece is what hangs together; it is as thick as its surface over four times its length, which is true for beams that stand askew too.</summary>
+        private static Mesh Without(Mesh mesh, Material[] materials, float thin, out Material[] left) {
+            Vector3[] pos = mesh.vertices;
+            var parent = Enumerable.Range(0, pos.Length).ToArray();
+            int Root(int v) {
+                while (parent[v] != v) v = parent[v] = parent[parent[v]];
+                return v;
+            }
+            var first = new Dictionary<Vector3, int>();
+            for (int v = 0; v < pos.Length; v++)
+                if (first.TryGetValue(pos[v], out int same)) parent[v] = same;
+                else first.Add(pos[v], v);
+            var subs = Enumerable.Range(0, mesh.subMeshCount).Select(mesh.GetTriangles).ToArray();
+            foreach (int[] tris in subs)
+                for (int t = 0; t < tris.Length; t += 3) {
+                    parent[Root(tris[t + 1])] = Root(tris[t]);
+                    parent[Root(tris[t + 2])] = Root(tris[t]);
+                }
+            var area = new float[pos.Length];
+            var box = new Bounds[pos.Length];
+            foreach (int[] tris in subs)
+                for (int t = 0; t < tris.Length; t += 3) {
+                    int r = Root(tris[t]);
+                    if (area[r] == 0f) box[r] = new Bounds(pos[tris[t]], Vector3.zero);
+                    area[r] += Vector3.Cross(pos[tris[t + 1]] - pos[tris[t]], pos[tris[t + 2]] - pos[tris[t]]).magnitude / 2f + 1e-9f;
+                    for (int k = 0; k < 3; k++) box[r].Encapsulate(pos[tris[t + k]]);
+                }
+            var keep = new List<int[]>();
+            var used = new List<Material>();
+            for (int s = 0; s < subs.Length; s++) {
+                var tris = new List<int>();
+                for (int t = 0; t < subs[s].Length; t += 3) {
+                    int r = Root(subs[s][t]);
+                    if (area[r] / (4f * Mathf.Max(0.01f, box[r].size.magnitude)) >= thin) tris.AddRange(new[] { subs[s][t], subs[s][t + 1], subs[s][t + 2] });
+                }
+                if (tris.Count == 0) continue;
+                keep.Add(tris.ToArray());
+                used.Add(materials[s]);
+            }
+            var map = new Dictionary<int, int>();                // vertices in use only
+            foreach (int[] tris in keep)
+                for (int t = 0; t < tris.Length; t++) {
+                    if (!map.TryGetValue(tris[t], out int v)) map.Add(tris[t], v = map.Count);
+                    tris[t] = v;
+                }
+            int[] old = map.OrderBy(p => p.Value).Select(p => p.Key).ToArray();
+            Vector3[] normals = mesh.normals;
+            Vector4[] tangents = mesh.tangents;
+            Vector2[] uv = mesh.uv;
+            var less = new Mesh { indexFormat = old.Length > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
+            less.SetVertices(old.Select(v => pos[v]).ToArray());
+            less.SetNormals(old.Select(v => normals[v]).ToArray());
+            less.SetTangents(old.Select(v => tangents[v]).ToArray());
+            less.SetUVs(0, old.Select(v => uv[v]).ToArray());
+            less.subMeshCount = keep.Count;
+            for (int s = 0; s < keep.Count; s++) less.SetTriangles(keep[s], s);
+            less.RecalculateBounds();
+            left = used.ToArray();
+            return less;
+        }
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct Corner {
+            public Vector3 Place;
+            public short NormalX, NormalY, NormalZ, NormalW;
+            public sbyte TangentX, TangentY, TangentZ, TangentW;
+            public Vector2 Uv;
+        }
+
+        /// <summary>32 bytes for a vertex instead of 48, and no second copy in the memory of the processor: nobody reads the mesh in the game.</summary>
+        private static void Pack(Mesh mesh) {
+            Vector3[] pos = mesh.vertices, normals = mesh.normals;
+            Vector4[] tangents = mesh.tangents;
+            Vector2[] uv = mesh.uv;
+            short S(float v) => (short)Mathf.RoundToInt(Mathf.Clamp(v, -1f, 1f) * short.MaxValue);
+            sbyte B(float v) => (sbyte)Mathf.RoundToInt(Mathf.Clamp(v, -1f, 1f) * sbyte.MaxValue);
+            var corners = new Corner[pos.Length];
+            for (int v = 0; v < pos.Length; v++)
+                corners[v] = new Corner { Place = pos[v], NormalX = S(normals[v].x), NormalY = S(normals[v].y), NormalZ = S(normals[v].z),
+                    TangentX = B(tangents[v].x), TangentY = B(tangents[v].y), TangentZ = B(tangents[v].z), TangentW = B(tangents[v].w), Uv = uv[v] };
+            mesh.SetVertexBufferParams(corners.Length,
+                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+                new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm16, 4),
+                new VertexAttributeDescriptor(VertexAttribute.Tangent, VertexAttributeFormat.SNorm8, 4),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2));
+            mesh.SetVertexBufferData(corners, 0, 0, corners.Length);
+            mesh.RecalculateBounds();
+            var asset = new SerializedObject(mesh);
+            asset.FindProperty("m_IsReadable").boolValue = false;
+            asset.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(mesh);
         }
 
         private static Material MaterialFor(string name) {
@@ -139,9 +294,12 @@ namespace SteelMill.Editor {
             if (string.IsNullOrEmpty(dir)) return;
             GameObject one = Object.Instantiate(mill);
             foreach (string part in missing) Object.DestroyImmediate(one.transform.Find(part).gameObject);
+            MillLods.Add(one);
             mill.SetActive(false);
-            var views = new[] { new Vector3(190f, 110f, -200f), new Vector3(-180f, 120f, 210f), new Vector3(150f, 60f, 130f), new Vector3(112f, 128f, -14f), new Vector3(138f, 17f, -72f) };       // the last two: top of the chimney, corner of the gate
-            var targets = new[] { new Vector3(0f, 18f, -8f), new Vector3(0f, 12f, 10f), new Vector3(75f, 14f, 30f), new Vector3(93.5f, 90f, 21.4f), new Vector3(114f, 7f, -48f) };
+            var views = new[] { new Vector3(190f, 110f, -200f), new Vector3(-180f, 120f, 210f), new Vector3(150f, 60f, 130f), new Vector3(112f, 128f, -14f), new Vector3(138f, 17f, -72f),
+                new Vector3(-115f, 24f, 81f), new Vector3(-32f, 70f, 100f), new Vector3(-50f, 47f, 74f) };       // top of the chimney, corner of the gate, way down, open bays, furnaces
+            var targets = new[] { new Vector3(0f, 18f, -8f), new Vector3(0f, 12f, 10f), new Vector3(75f, 14f, 30f), new Vector3(93.5f, 90f, 21.4f), new Vector3(114f, 7f, -48f),
+                new Vector3(-105.5f, -1.5f, 34f), new Vector3(-17f, 11f, -3f), new Vector3(-16f, 12f, 12f) };
             var sun = new GameObject("Sun").AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.intensity = 1.3f;

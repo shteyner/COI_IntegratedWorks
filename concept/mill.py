@@ -25,8 +25,10 @@ TOWERS = 14.0                                                    # depth of the 
 YARD = 24.0 if "yard" in sys.argv else 0.0                        # strip at the back for the systems a player can add
 
 NAMES = ["yellow", "green", "steel", "dark", "wall", "roof", "concrete", "gravel", "glass", "glow", "black", "white", "hazard",
-         "rust", "coal", "lime", "lamp", "red", "greenwall", "slab", "slag"]
-YE, GR, ST, DK, WA, RO, CO, GV, GL, HOT, BK, WH, HZ, RU, CL, LI, LA, RD, GW, SL, SG = range(len(NAMES))
+         "rust", "coal", "lime", "lamp", "red", "tanwall", "slab", "slag", "frame", "brown", "shell", "cream", "base", "blue", "water", "motor", "cable", "melt"]
+YE, GR, ST, DK, WA, RO, CO, GV, GL, HOT, BK, WH, HZ, RU, CL, LI, LA, RD, GW, SL, SG, FR, BR, SH, CM, OB, BL, WB, MO, CB, ME = range(len(NAMES))
+# the colours follow the furnaces and crushers of the game: YE only for cranes and what they run on, FR lattices and handrails, BR portals
+# of the arc furnaces, SH hot vessels, CM gas pipes, OB the rusty foot of a wall, BL crusher drums, WB water, MO motors, CB cables, GR cabinets
 
 
 def kit_mat(name, stem, size, tint=None, metal=0.0, rough=None):
@@ -105,22 +107,36 @@ def hazard():
     return m
 
 
-MATS = [kit_mat("yellow", "yellow", 5, rough=0.5), material("SM_green", (0.035, 0.105, 0.065), 0.55), kit_mat("steel", "steel", 5, metal=0.35),
-        kit_mat("dark", "dark", 5), kit_mat("wall", "wall", 5), kit_mat("roof", "roof", 5), kit_mat("concrete", "concrete", 8),
+def ours(name, size=5, metal=0.0, rough=0.62):
+    """A sheet made by textures.py: the pictures and the game show the same colours."""
+    return kit_mat(name, "../../../../SteelMill/unity/Assets/SteelMill/Textures/SM_" + name, size, metal=metal, rough=rough)
+
+
+MATS = [ours("yellow"), ours("cabinet"), kit_mat("steel", "steel", 5, metal=0.35), kit_mat("dark", "dark", 5), ours("wall"), ours("roof"), kit_mat("concrete", "concrete", 8),
         kit_mat("gravel", "gravel", 5), pane(), glow("hot", (1.0, 0.13, 0.0), 1.5),
-        material("SM_black", (0.012, 0.012, 0.013), 0.9), material("SM_white", (0.62, 0.64, 0.64), 0.5), hazard(),
+        material("SM_black", (0.012, 0.012, 0.013), 0.9), material("SM_white", (0.56, 0.55, 0.51), 0.5), hazard(),
         kit_mat("rust", "gravel", 3, (0.75, 0.33, 0.2)), kit_mat("coal", "gravel", 3, (0.09, 0.09, 0.1)), kit_mat("lime", "gravel", 3, (1.5, 1.45, 1.3)),
-        glow("lamp", (1.0, 0.86, 0.62), 12.0), kit_mat("red", "yellow", 5, (0.42, 0.16, 0.13), rough=0.6),
-        kit_mat("greenwall", "wall", 5, (0.13, 0.31, 0.2)), glow("slab", (1.0, 0.07, 0.0), 0.9), kit_mat("slag", "gravel", 3, (0.42, 0.45, 0.52))]
+        glow("lamp", (1.0, 0.86, 0.62), 12.0), ours("red"), ours("tanwall"), glow("slab", (1.0, 0.07, 0.0), 0.9), kit_mat("slag", "gravel", 3, (0.42, 0.45, 0.52)),
+        ours("frame", metal=0.2), ours("brown", metal=0.2), ours("shell", metal=0.2), ours("cream"), ours("base", 6), ours("blue"), ours("water"), ours("motor"),
+        material("SM_cable", (0.62, 0.2, 0.02), 0.6), glow("melt", (1.0, 0.42, 0.05), 5.0)]
 
 BMS = {}
-
+MOVE = {}                                                          # moving parts: kind -> [mesh round its own origin, places]; pose() says where they are
 
 def G(name):
     """The mesh that collects one group of parts; groups are hidden or shown by view."""
     if name not in BMS:
         BMS[name] = bmesh.new()
     return BMS[name]
+
+
+def M(kind, *place):
+    """The mesh of a moving part at its first place; None at the others, they share it."""
+    if kind in MOVE:
+        MOVE[kind][1].append(Vector(place))
+        return None
+    MOVE[kind] = [bmesh.new(), [Vector(place)]]
+    return MOVE[kind][0]
 
 
 def lathe(bm, c, prof, mat, seg=28, m=None, cap=True):
@@ -200,7 +216,7 @@ def deck(bm, x0, y0, x1, y1, z, rail=True):
     add_box(bm, (x0, y0, z - 0.2), (x1, y1, z), ST)
     if rail:
         for a, b in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
-            add_handrail(bm, (*a, z), (*b, z), YE, 1.1, 2.0)
+            add_handrail(bm, (*a, z), (*b, z), FR, 1.1, 2.0)
 
 
 def lattice(bm, a, b, h, w, mat, step=3.0, r=0.14):
@@ -233,16 +249,16 @@ def gallery(bm, a, b, w=3.0, h=2.8, legs=None):
     for k in (-1, 1):
         o = s * (k * (w / 2 + 0.03)) + up * h * 0.62
         add_beam(bm, a + o, b + o, 0.08, 0.55, GL)
-    lattice(bm, a - up * 1.3, b - up * 1.3, 1.3, w, YE, 2.6)
+    lattice(bm, a - up * 1.3, b - up * 1.3, 1.3, w, FR, 2.6)
     n = legs if legs is not None else int((b - a).length // 16)
     for i in range(1, n + 1):
         p = a.lerp(b, i / (n + 1))
         for k in (-1, 1):
-            add_beam(bm, Vector((p.x, p.y, 0)) + s * k * 2.6, p + s * k * 1.3 - up * 1.3, 0.45, 0.45, YE)
+            add_beam(bm, Vector((p.x, p.y, 0)) + s * k * 2.6, p + s * k * 1.3 - up * 1.3, 0.45, 0.45, FR)
         z = 3.0
         while z < p.z - 3:
             t = z / p.z
-            add_beam(bm, Vector((p.x, p.y, z)) + s * (2.6 - 1.3 * t), Vector((p.x, p.y, z + 3)) - s * (2.6 - 1.3 * t), 0.2, 0.2, YE)
+            add_beam(bm, Vector((p.x, p.y, z)) + s * (2.6 - 1.3 * t), Vector((p.x, p.y, z + 3)) - s * (2.6 - 1.3 * t), 0.2, 0.2, FR)
             z += 4
 
 
@@ -259,7 +275,7 @@ def number(bm, ch, x, y, z, s, mat):
         add_box(bm, (x + a[0], y - 0.08, z + a[1]), (x + a[2], y, z + a[3]), mat)
 
 
-def silo(bm, c, r, h, cone, mat, bands=YE, leg=0.0):
+def silo(bm, c, r, h, cone, mat, bands=FR, leg=0.0):
     x, y = c
     lathe(bm, (x, y, leg), [(r, 0), (r, h)], mat, 36)
     lathe(bm, (x, y, leg + h), [(r + 0.35, 0), (r + 0.35, 0.35), (1.2, cone), (1.2, cone + 1.2)], RO, 36)
@@ -272,18 +288,18 @@ def silo(bm, c, r, h, cone, mat, bands=YE, leg=0.0):
     n = 20
     for i in range(n):                                                             # railing round the edge of the roof
         a, b = (Vector((x + (r + 0.2) * math.cos(2 * math.pi * k / n), y + (r + 0.2) * math.sin(2 * math.pi * k / n), leg + h + 0.35)) for k in (i, i + 1))
-        add_handrail(bm, a, b, YE, 1.1, 3)
+        add_handrail(bm, a, b, FR, 1.1, 3)
     for i in range(int((h + leg) / 0.9)):                                          # stair round the shell
         t = -2.4 + i * 0.9 / r
         q = Vector((math.cos(t), math.sin(t), 0))
         p = Vector((x, y, 0.45 + i * 0.9)) + q * (r + 0.7)
-        add_box(bm, (p.x - 0.6, p.y - 0.6, p.z), (p.x + 0.6, p.y + 0.6, p.z + 0.14), YE)
+        add_box(bm, (p.x - 0.6, p.y - 0.6, p.z), (p.x + 0.6, p.y + 0.6, p.z + 0.14), FR)
 
 
 # ---------------------------------------------------------------- site
 def build_site():
     b = G("site")
-    add_box(b, (0, 14 if GAME else 0, -0.5), (W, 64 + TOWERS + (0 if GAME else YARD), 0.2), CO)          # in the game the yard has a slab of its own
+    add_box(b, (0, 14 if GAME else 0, -0.5), (W, 64 + TOWERS, 0.2), CO)          # the yard has a slab of its own
     if GAME:
         return
     add_box(b, (-110, 0.6, -0.3), (350, 8.4, 0.32), GV)
@@ -296,7 +312,9 @@ def build_site():
     for x in range(0, int(W) + 1, 4):                                                     # safety line on the platform
         add_box(b, (x + 0.3, 8.7, 0.2), (x + 2.9, 8.95, 0.23), YE)
     g = G("ground")
-    add_box(g, (-900, -900, -1.0), (1100, 1100, -0.05), 0)
+    x0, x1, y0, y1 = (RAMP[0] - 0.6, RAMP[1] + 0.6, 64.0, 100.0) if YARD else (0.0, 1.0, 0.0, 1.0)
+    for lo, hi in (((-900, -900), (x0, 1100)), ((x1, -900), (1100, 1100)), ((x0, -900), (x1, y0)), ((x0, y1), (x1, 1100))):      # open over the way down
+        add_box(g, (*lo, -1.0), (*hi, -0.05), 0)
 
 
 # ---------------------------------------------------------------- covered rail hall
@@ -307,17 +325,17 @@ def build_rail_hall():
     for i in range(0, last + 1):
         x = 1.0 + 10 * i
         if not (GAME and i in (0, last)):                                            # there the pillars of the gates stand
-            add_box(f, (x - 0.45, FY + 0.2, 0.2 if FY == 0 else -0.5), (x + 0.45, FY + 1.0, H), YE)
+            add_box(f, (x - 0.45, FY + 0.2, 0.2 if FY == 0 else -0.5), (x + 0.45, FY + 1.0, H), FR)
             add_box(f, (x - 0.7, FY, 0.2 if FY == 0 else -0.5), (x + 0.7, FY + 1.3, 1.3), HZ)
-            add_beam(f, (x, FY + 0.5, H), (x, 14, H + 1.7), 0.5, 0.9, YE)
-            add_beam(f, (x, FY + 0.7, H - 2), (x, FY + 2.6, H + 0.1), 0.35, 0.35, YE)
+            add_beam(f, (x, FY + 0.5, H), (x, 14, H + 1.7), 0.5, 0.9, FR)
+            add_beam(f, (x, FY + 0.7, H - 2), (x, FY + 2.6, H + 0.1), 0.35, 0.35, FR)
             add_box(f, (x - 0.3, 3.6, H - 0.1), (x + 0.3, 4.4, H + 0.25), LA)
-    add_box(f, (0, FY + 0.25, H - 0.6), (W, FY + 0.95, H + 0.1), YE)
+    add_box(f, (0, FY + 0.25, H - 0.6), (W, FY + 0.95, H + 0.1), FR)
     v = [r.verts.new(p) for p in ((-1.2, FY - 1.2, H + 0.25), (W + 1.2, FY - 1.2, H + 0.25), (W + 1.2, 14.2, H + 2.2), (-1.2, 14.2, H + 2.2),
                                   (-1.2, FY - 1.2, H + 0.6), (W + 1.2, FY - 1.2, H + 0.6), (W + 1.2, 14.2, H + 2.55), (-1.2, 14.2, H + 2.55))]
     for idx in BOX_FACES:
         r.faces.new([v[i] for i in idx]).material_index = RO
-    add_box(r, (-1.25, FY - 1.3, H - 0.2), (W + 1.25, FY - 1.1, H + 0.75), GR)
+    add_box(r, (-1.25, FY - 1.3, H - 0.2), (W + 1.25, FY - 1.1, H + 0.75), OB)
     for i in range(last):                                                          # skylights
         x = 5 + i * (W - 10) / (last - 1)
         a, b = Vector((x - 2.6, 6, 0)), Vector((x + 2.6, 6, 0))
@@ -335,107 +353,284 @@ def build_rail_hall():
         z0, z1 = (H + 0.35 + (y - FY + 1.2) * 1.95 / (15.4 - FY) for y in (y0, y1))   # the beam ends in the sheet of the sloping roof
         v = [p.verts.new(q) for q in ((x - 0.6, y0, 8.4), (x + 0.6, y0, 8.4), (x + 0.6, y1, 8.4), (x - 0.6, y1, 8.4), (x - 0.6, y0, z0), (x + 0.6, y0, z0), (x + 0.6, y1, z1), (x - 0.6, y1, z1))]
         for idx in BOX_FACES:
-            p.faces.new([v[i] for i in idx]).material_index = YE
+            p.faces.new([v[i] for i in idx]).material_index = FR
         add_box(p, (x - 0.5, 9.9, 0.2), (x + 0.5, 14, H + 2), WA)
         for y in (1.6, 4.75, 7.9):
             add_box(p, (x + s * 0.6, y - 0.35, 9.0), (x + s * 0.95, y + 0.35, 9.6), LA)
     for i in range(0 if GAME else 11):                                              # two modules of the station for every wagon
         x = 16 + i * 20
-        add_box(u, (x - 6, 9.6, 0.2), (x + 6, 13.6, 4.4), GR)
+        add_box(u, (x - 6, 9.6, 0.2), (x + 6, 13.6, 4.4), OB)
         add_box(u, (x - 6.2, 9.4, 4.4), (x + 6.2, 13.8, 4.7), ST)
         add_box(u, (x - 6.0, 9.5, 0.2), (x + 6.0, 9.62, 1.0), HZ)
         if i > 7:                                                                  # steel
             continue
-        add_prism(u, (x - 5, 9.8, x + 5, 13.4), 7.6, (x - 5.6, 8.4, x + 5.6, 13.6), 9.4, YE)
-        add_prism(u, (x - 1.5, 10.8, x + 1.5, 12.6), 4.7, (x - 5, 9.8, x + 5, 13.4), 7.6, YE)
+        add_prism(u, (x - 5, 9.8, x + 5, 13.4), 7.6, (x - 5.6, 8.4, x + 5.6, 13.6), 9.4, FR)
+        add_prism(u, (x - 1.5, 10.8, x + 1.5, 12.6), 4.7, (x - 5, 9.8, x + 5, 13.4), 7.6, FR)
         for k in (-3.6, 3.6):
             add_box(u, (x + k - 0.5, 9.3, 1.6), (x + k + 0.5, 9.6, 3.6), DK)
-            add_box(u, (x + k - 0.2, 6.6, 7.8), (x + k + 0.2, 9.8, 8.2), YE)
+            add_box(u, (x + k - 0.2, 6.6, 7.8), (x + k + 0.2, 9.8, 8.2), FR)
 
 
 # ---------------------------------------------------------------- one furnace line, 20 m wide
+def runway(k, x):
+    """Columns on concrete feet and an I-beam for the cranes of the two lines beside it."""
+    for y in (15.4, 28.6, 41.2):
+        add_box(k, (x - 1.1, y - 1.1, 0.2), (x + 1.1, y + 1.1, 2.6), CO)
+        add_box(k, (x - 0.8, y - 0.8, 2.6), (x + 0.8, y + 0.8, 2.9), YE)
+        add_box(k, (x - 0.5, y - 0.5, 2.9), (x + 0.5, y + 0.5, 19.8), YE)
+        for z in (9.6, 19.3):
+            add_box(k, (x - 0.75, y - 0.75, z), (x + 0.75, y + 0.75, z + 0.45), YE)
+    for lo, hi, w in ((19.8, 20.1, 0.75), (20.1, 21.3, 0.22), (21.3, 21.6, 0.75)):
+        add_box(k, (x - w, 13.6, lo), (x + w, 43.0, hi), YE)
+    for n in range(12):
+        y = 14.6 + n * 2.5
+        add_box(k, (x - 0.68, y - 0.07, 20.1), (x + 0.68, y + 0.07, 21.3), YE)
+    for y in (13.5, 42.2):
+        add_box(k, (x - 0.8, y, 19.75), (x + 0.8, y + 0.9, 21.65), HZ)
+    for q in (-0.45, 0.45):
+        add_box(k, (x + q - 0.07, 14.4, 21.6), (x + q + 0.07, 42.2, 21.75), DK)
+
+
+def bridge(b, half, z, w=1.3, k=1.0):
+    """Travelling crane round the middle of its trolley: two girders, end carriages, winches with their motors."""
+    for q in (-w, w):
+        add_box(b, (-half + 0.3, q - 0.36, z), (half - 0.3, q + 0.36, z + 1.3 * k), YE)
+        for x in (-half + 2.2, half - 3.0):
+            add_box(b, (x, q - 0.38, z + 0.1), (x + 0.8, q + 0.38, z + 1.2 * k), YE)
+    for x in (-half + 0.45, half - 0.45):
+        add_box(b, (x - 0.36, -w - 1.2, z - 0.05), (x + 0.36, w + 1.2, z + 0.75), YE)
+        for q in (-w - 0.7, w + 0.7):
+            add_cyl(b, (x - 0.12, q, z + 0.12), (x + 0.12, q, z + 0.12), 0.34, DK, 12)
+    add_box(b, (-2.6, -w - 0.5, z + 1.3 * k), (2.6, w + 0.5, z + 1.3 * k + 0.3), YE)
+    t = z + 1.3 * k + 0.3
+    for x in (-1.3, 1.3):
+        add_cyl(b, (x, -0.9, t + 0.55), (x, 0.9, t + 0.55), 0.5, DK, 16)
+        add_cyl(b, (x, 1.0, t + 0.55), (x, 2.3, t + 0.55), 0.46, MO, 14)
+        add_cyl(b, (x, 2.3, t + 0.55), (x, 2.5, t + 0.55), 0.36, DK, 14)
+        add_box(b, (x - 0.35, 0.9, t), (x + 0.35, 1.15, t + 1.1), YE)
+    add_prism(b, (-0.5, -1.4, 0.5, -0.2), t, (-0.4, -1.3, 0.4, -0.6), t + 1.1, YE)
+
+
+CONV = (37.4, 8.4)                                                 # y and z of the axis the converter tips round
+TUND = 27.4                                                        # y of the tundish
+
+
+ARC, ARC_Z = 6.6, 8.4                                              # radius of the bend, height where it starts
+
+
+def extrude_x(b, x0, x1, pts, mat):
+    """A block with an outline in the plane across the rails."""
+    a, q = ([b.verts.new((x, y, z)) for y, z in pts] for x in (x0, x1))
+    b.faces.new(a).material_index = mat
+    b.faces.new(q[::-1]).material_index = mat
+    for i in range(len(pts)):
+        j = (i + 1) % len(pts)
+        b.faces.new((a[i], q[i], q[j], a[j])).material_index = mat
+
+
+def bend(deg, off=0.0):
+    """y and z on the bent strand, off: towards the middle of the bend."""
+    a = math.radians(deg)
+    return TUND - ARC + (ARC - off) * math.cos(a), ARC_Z - (ARC - off) * math.sin(a)
+
+
+def casting_floor(k, c, X):
+    """Platform with moulds in it, the tundish on its car: closed, only the pouring hole glows."""
+    x0, x1, y0, y1, z = c - 6.6, c + 6.6, 24.9, 29.4, 9.6
+    for lo, hi in (((x0, y0), (x1, TUND - 0.9)), ((x0, TUND + 0.9), (x1, y1)), ((x0, TUND - 0.9), (c - 3.0, TUND + 0.9)), ((c + 3.0, TUND - 0.9), (x1, TUND + 0.9))):
+        add_box(k, (*lo, z - 0.35), (*hi, z), ST)
+    for y in (y0, y1):
+        add_box(k, (x0, y - 0.12, z - 0.75), (x1, y + 0.12, z + 0.02), YE)
+        for x in (x0 + 0.4, x1 - 0.4):
+            add_box(k, (x - 0.25, y - 0.25, 0.2), (x + 0.25, y + 0.25, z - 0.75), FR)
+        add_handrail(k, (x0, y, z), (x1, y, z), YE, 1.1, 2.0)
+    for x in (x0, x1):
+        add_box(k, (x - 0.12, y0, z - 0.75), (x + 0.12, y1, z + 0.02), YE)
+        add_beam(k, (x + (0.4 if x < c else -0.4), y0, 0.6), (x + (0.4 if x < c else -0.4), y1, z - 0.8), 0.18, 0.18, FR)
+    add_handrail(k, (x0, y0, z), (x0, y1, z), YE, 1.1, 2.0)
+    for q in (-0.45, 0.45):                                                        # stairs along the side
+        add_beam(k, (x1 + 0.75 + q, 17.6, 0.3), (x1 + 0.75 + q, 26.4, z - 0.1), 0.1, 0.34, YE)
+        add_beam(k, (x1 + 0.75 + q, 17.6, 1.4), (x1 + 0.75 + q, 26.4, z + 1.0), 0.07, 0.07, YE)
+    for i in range(24):
+        w = (i + 0.5) / 24
+        add_box(k, (x1 + 0.3, 17.6 + 8.8 * w - 0.17, 0.3 + (z - 0.4) * w), (x1 + 1.2, 17.6 + 8.8 * w + 0.17, 0.38 + (z - 0.4) * w), ST)
+    add_box(k, (x1, 26.2, z - 0.3), (x1 + 1.3, y1, z), ST)
+    for y in (TUND - 1.15, TUND + 1.15):                                           # rails and car
+        add_box(k, (x0 + 0.3, y - 0.1, z), (x1 - 0.3, y + 0.1, z + 0.16), DK)
+        add_box(k, (c - 3.5, y - 0.18, z + 0.4), (c + 3.5, y + 0.18, z + 0.8), YE)
+        for x in (c - 3.0, c + 3.0):
+            add_cyl(k, (x, y - 0.14, z + 0.4), (x, y + 0.14, z + 0.4), 0.27, DK, 12)
+    for x in (c - 3.4, c + 3.4):
+        add_box(k, (x - 0.2, TUND - 1.3, z + 0.4), (x + 0.2, TUND + 1.3, z + 0.8), YE)
+    add_prism(k, (c - 2.75, TUND - 0.55, c + 2.75, TUND + 0.55), z + 0.55, (c - 3.05, TUND - 0.95, c + 3.05, TUND + 0.95), z + 1.75, SH)
+    for x in (-2.4, -1.2, 0.0, 1.2, 2.4):
+        add_prism(k, (c + x - 0.09, TUND - 0.68, c + x + 0.09, TUND + 0.68), z + 0.6, (c + x - 0.09, TUND - 1.08, c + x + 0.09, TUND + 1.08), z + 1.72, DK)
+    for x in (-2.05, 2.05):                                                        # lids
+        add_box(k, (c + x - 1.05, TUND - 1.0, z + 1.75), (c + x + 1.05, TUND + 1.0, z + 1.95), GR)
+        lathe(k, (c + x, TUND, z + 1.95), [(0.0, 0.0), (0.34, 0.0), (0.34, 0.14), (0.0, 0.14)], DK, 14, None, False)
+    for y in (TUND - 0.86, TUND + 0.86):
+        add_box(k, (c - 1.0, y - 0.14, z + 1.75), (c + 1.0, y + 0.14, z + 1.95), GR)
+    add_box(k, (c - 0.98, TUND - 0.7, z + 1.6), (c + 0.98, TUND + 0.7, z + 1.8), ME)
+    for q in (-1.5, 1.5):                                                          # moulds with their water
+        add_cyl(k, (c + q, TUND, z), (c + q, TUND, z + 0.6), 0.16, WH, 10)
+        add_box(k, (c + q - 1.3, TUND - 0.8, ARC_Z), (c + q + 1.3, TUND + 0.8, z + 0.02), BR)
+        add_box(k, (c + q - 0.7, TUND - 0.2, z), (c + q + 0.7, TUND + 0.2, z + 0.05), HOT)
+    add_box(k, (x0 + 0.5, y1 - 1.3, z), (x0 + 2.3, y1 - 0.5, z + 1.5), GR)           # desk of the crew
+    add_box(k, (x0 + 0.6, y1 - 1.34, z + 0.8), (x0 + 2.2, y1 - 1.3, z + 1.35), GL)
+
+
+def run_out(k, c, y0, flames=True):
+    """Straight end of the strands on rollers, the torch car over it."""
+    for q in (-1.5, 1.5):
+        add_box(k, (c + q - 0.65, 15.0, 1.62), (c + q + 0.65, y0, 1.94), SL)
+    y = 14.9
+    while y < y0:
+        add_cyl(k, (c - 2.6, y, 1.4), (c + 2.6, y, 1.4), 0.2, ST, 10)
+        for q in (-2.9, 2.9):
+            add_box(k, (c + q - 0.22, y - 0.2, 1.15), (c + q + 0.22, y + 0.2, 1.65), DK)
+        y += 0.7
+    for q in (-2.9, 2.9):
+        add_box(k, (c + q - 0.26, 14.6, 0.75), (c + q + 0.26, y0, 1.15), YE)
+        for y in (15.0, 17.2, 19.4):
+            if y < y0:
+                add_box(k, (c + q - 0.2, y - 0.2, 0.2), (c + q + 0.2, y + 0.2, 0.75), DK)
+    t = 16.6                                                                       # torch car
+    for q in (-3.55, 3.55):
+        add_box(k, (c + q - 0.12, 14.8, 0.2), (c + q + 0.12, 19.4, 0.55), DK)
+        add_box(k, (c + q - 0.22, t - 0.9, 0.55), (c + q + 0.22, t + 0.9, 0.95), YE)
+        for y in (t - 0.55, t + 0.55):
+            add_box(k, (c + q - 0.16, y - 0.16, 0.95), (c + q + 0.16, y + 0.16, 3.3), YE)
+    add_box(k, (c - 3.8, t - 0.75, 3.3), (c + 3.8, t + 0.75, 3.75), YE)
+    add_box(k, (c - 0.7, t - 0.6, 3.75), (c + 0.7, t + 0.6, 4.7), GR)
+    for q in (-1.5, 1.5):
+        add_box(k, (c + q - 0.35, t - 0.95, 2.9), (c + q + 0.35, t - 0.7, 4.0), DK)
+        add_cyl(k, (c + q, t - 0.82, 2.35), (c + q, t - 0.82, 2.95), 0.09, WH, 8)
+        add_cyl(k, (c + q, t - 0.82, 1.94), (c + q, t - 0.82, 2.35), 0.05, ME, 6)
+        pipe(k, [(c + q * 0.3, t, 4.7), (c + q * 0.3, t - 0.5, 5.0), (c + q * 0.8, t - 0.85, 4.7), (c + q, t - 0.85, 4.0)], 0.06, CB, 6)
+
+
+def caster(k, c, X):
+    """Bow type caster with a closed cooling chamber: sheet walls, hatches, steam drawn off by two fans; the steel shows at the end only."""
+    casting_floor(k, c, X)
+    x0, x1 = c - 3.6, c + 3.6
+    top = [bend(a, 2.0) for a in (8, 26, 44, 62, 78)]
+    outline = [(TUND + 1.3, 0.2), (TUND + 1.3, 8.8), (top[0][0], 8.8)] + top[1:] + [(18.9, 3.6), (18.9, 0.2)]
+    extrude_x(k, x0, x1, outline, GW)
+    extrude_x(k, x0 - 0.12, x1 + 0.12, [(TUND + 1.42, 0.2), (TUND + 1.42, 1.5), (18.78, 1.5), (18.78, 0.2)], OB)
+    skin = [(top[0][0], 8.8)] + top[1:] + [(18.9, 3.6)]
+    for a, b in zip(skin, skin[1:]):                                               # plates over the bend, ribs at their joints
+        for lo, hi in ((x0 + 0.25, c - 0.12), (c + 0.12, x1 - 0.25)):
+            m = [Vector((0, *a)).lerp(Vector((0, *b)), w) for w in (0.1, 0.9)]
+            add_beam(k, m[0] + Vector(((lo + hi) / 2, 0, 0.04)), m[1] + Vector(((lo + hi) / 2, 0, 0.04)), hi - lo - 0.3, 0.16, GR)
+            for q in (-0.7, 0.7):
+                p = m[0].lerp(m[1], 0.5) + Vector(((lo + hi) / 2 + q, 0, 0.18))
+                add_box(k, p - Vector((0.18, 0.08, 0.1)), p + Vector((0.18, 0.08, 0.1)), DK)
+        add_box(k, (x0 - 0.15, b[0] - 0.13, b[1] - 0.16), (x1 + 0.15, b[0] + 0.13, b[1] + 0.12), FR)
+    for x in (x0, x1):                                                             # ribs and doors in the side walls
+        s = 0.1 if x > c else -0.1
+        for y, z in ((26.6, 8.6), (24.4, 6.0), (22.2, 4.0), (20.4, 3.4)):
+            add_box(k, (min(x, x + s * 1.6), y - 0.12, 0.2), (max(x, x + s * 1.6), y + 0.12, z), FR)
+        for y in (25.0, 22.7):
+            add_box(k, (min(x, x + s), y, 1.7), (max(x, x + s), y + 1.2, 3.5), GR)
+            add_box(k, (min(x, x + s * 1.4), y + 0.3, 2.5), (max(x, x + s * 1.4), y + 0.9, 3.1), GL)
+    for q in (-1, 1):                                                              # steam: hood, fan, stack
+        x = c + q * 5.0
+        pipe(k, [(c + q * 3.5, 24.0, 5.0), (x, 24.0, 5.0), (x, 22.6, 5.0), (x, 22.6, 13.8)], 0.55, CM, 14, 2.6)
+        lathe(k, (x, 22.6, 13.8), [(0.0, 0.0), (0.75, 0.0), (0.75, 0.5), (0.5, 0.5), (0.5, 0.2), (0.0, 0.2)], FR, 14, None, False)
+        add_box(k, (x - 0.8, 21.8, 0.2), (x + 0.8, 23.4, 3.4), CO)
+        add_cyl(k, (x - 0.5, 22.6, 4.3), (x + 0.5, 22.6, 4.3), 0.95, MO, 18)
+    pipe(k, [(c - 4.1, 26.8, 0.8), (c - 4.1, 26.8, 6.6), (c - 3.5, 26.8, 6.6)], 0.2, WB, 8)
+    for y in (26.0, 23.9, 21.6):
+        pipe(k, [(c - 4.1, 26.8, 1.2), (c - 4.1, y, 1.2), (c - 3.5, y, 1.2)], 0.14, WB, 8)
+    add_box(k, (c - 2.7, 18.8, 1.3), (c + 2.7, 18.95, 3.1), BK)                      # mouth with a curtain of chains
+    add_box(k, (c - 2.9, 18.5, 3.0), (c + 2.9, 19.0, 3.35), HZ)
+    for i in range(27):
+        add_box(k, (c - 2.6 + i * 0.2 - 0.05, 18.62, 2.05), (c - 2.6 + i * 0.2 + 0.05, 18.72, 3.0), DK)
+    run_out(k, c, 18.9)
+
+
 def build_line(i):
+    """One furnace line. The bays are open as at the furnaces of the game: a crane carries the ladle, the converter tips, slabs glow on their way out."""
     X = 40 + 20 * i
     c = X + 10
     n = str(i + 1)
-    s, r, f, k = G("line_wall"), G("line_roof"), G("furnace"), G("inside")
-    # casting hall: y 14..27, z 15
-    add_box(s, (X, 14, 0.2), (X + 20, 14.5, 3.0), CO)
-    add_box(s, (X, 14.05, 3.0), (X + 20, 14.45, 15.5), WA)
-    add_box(s, (X, 13.95, 14.4), (X + 20, 14.1, 15.5), GR)
-    windows_y(s, X + 7.2, X + 18.6, 14.0, 13.4 - 0.2, 14.3, 1.9)
-    for x in (X, X + 20):
-        add_box(s, (x - 0.35, 13.7, 0.2), (x + 0.35, 14.4, 15.8), DK)
-    # sawtooth roof with glass to the front
-    for q in range(2):
-        y0 = 14.2 + q * 6.4
-        v = [r.verts.new(p) for p in ((X, y0, 18.6), (X + 20, y0, 18.6), (X + 20, y0 + 6.4, 15.6), (X, y0 + 6.4, 15.6),
-                                      (X, y0 - 0.3, 18.95), (X + 20, y0 - 0.3, 18.95), (X + 20, y0 + 6.4, 15.9), (X, y0 + 6.4, 15.9))]
-        for idx in BOX_FACES:
-            r.faces.new([v[j] for j in idx]).material_index = RO
-        windows_y(r, X + 0.6, X + 19.4, y0, 15.6, 18.6, 2.1)
-        for x in (X, X + 20):
-            r.faces.new([r.verts.new(p) for p in ((x, y0, 15.5), (x, y0 + 6.4, 15.5), (x, y0, 18.6))]).material_index = WA
-    # converter hall: y 27..42, z 26
-    add_box(s, (X, 27, 15.6), (X + 20, 27.4, 26), WA)
-    windows_y(s, X + 1.6, X + 13.2, 26.95, 19.6, 24.2, 2.0)
-    add_box(s, (X + 14.2, 26.8, 18.8), (X + 19.0, 27.05, 25.0), GR)
-    number(s, n, X + 16.6, 26.8, 21.9, 4.6, YE)
-    add_box(s, (X, 41.6, 12), (X + 20, 42, 26), WA)
-    for x in (X, X + 20):
-        add_box(s, (x - 0.4, 26.7, 15.6), (x + 0.4, 27.4, 26.2), DK)
-    gable(r, X + 0.8, X + 19.2, 27, 42, 26, 3.4, RO)
-    add_box(r, (X - 0.3, 26, 26.0), (X + 0.3, 43, 26.5), YE)
-    lantern(r, X + 2, X + 18, 34.5, 29.2)
-    # frames and the crane in the halls
-    for x in (X + 0.3, X + 19.7):
-        for y in (15, 27, 41.5):
-            add_box(k, (x - 0.35, y - 0.35, 0.2), (x + 0.35, y + 0.35, 15.4 if y < 20 else 25.6), YE)
-    for y in (27.8, 41.0):
-        add_box(k, (X, y - 0.3, 20.0), (X + 20, y + 0.3, 21.0), YE)
-    for q in (-1.1, 1.1):
-        add_box(k, (c + q - 0.35, 27.6, 21.0), (c + q + 0.35, 41.2, 22.3), YE)
-    add_box(k, (c - 1.7, 30.2, 22.3), (c + 1.7, 33.4, 23.6), GR)
-    for q in (-0.9, 0.9):
-        add_cyl(k, (c + q, 31.6, 21.0), (c + q, 31.6, 17.4), 0.07, DK, 6)
-    add_box(k, (c - 1.9, 31.3, 16.9), (c + 1.9, 31.9, 17.5), YE)
-    lathe(k, (c, 31.6, 12.6), [(1.5, 0), (1.9, 3.7), (2.1, 3.75), (2.1, 4.1)], DK, 24)
-    lathe(k, (c, 31.6, 16.5), [(1.75, 0), (1.75, 0.24)], HOT, 24)
-    # converter in its ring, tilted, with the hood over it
-    m = T(c, 37.4, 8.4) @ R("X", 24)
-    lathe(k, (0, 0, 0), [(1.6, -3.9), (2.7, -3.0), (3.0, -1.6), (3.0, 1.5), (1.7, 3.9), (1.7, 4.2)], DK, 28, m)
-    lathe(k, (0, 0, 0), [(3.35, -0.7), (3.35, 0.7)], YE, 28, m)
-    lathe(k, (0, 0, 0), [(1.45, 4.15), (1.45, 4.3)], HOT, 24, m)
+    k = G("inside")
+    runway(k, X)
+    add_box(k, (c - 3.4, 13.7, 20.0), (c + 3.4, 14.0, 23.4), OB)                    # its number over the front of the bay
+    number(k, n, c, 13.7, 21.7, 2.7, WH)
+    add_box(k, (X, 13.9, 20.2), (X + 20, 14.3, 21.2), YE)
+    # crane with the ladle
+    b = M("crane", c, 0, 0)
+    if b:
+        bridge(b, 10.0, 21.75)
+    b = M("ladle", c, 0, 0)
+    if b:
+        add_box(b, (-2.7, -0.4, 5.5), (2.7, 0.4, 6.3), YE)
+        for q in (-2.4, 2.4):
+            add_box(b, (q - 0.16, -0.3, 2.5), (q + 0.16, 0.3, 5.6), DK)
+            add_cyl(b, (q - 0.4, 0, 2.7), (q + 0.4, 0, 2.7), 0.42, DK, 14)
+        lathe(b, (0, 0, 0), [(0.0, 0.0), (1.55, 0.0), (1.95, 3.7), (2.15, 3.75), (2.15, 4.1), (1.8, 4.1), (1.75, 3.5), (1.42, 0.3), (0.0, 0.3)], SH, 26, None, False)
+        for z in (0.9, 2.5):
+            lathe(b, (0, 0, 0), [(1.62 + z * 0.11, z), (1.76 + z * 0.11, z), (1.76 + z * 0.11, z + 0.4), (1.62 + z * 0.11, z + 0.4)], DK, 26)
+    b = M("rope", c, 0, 0)                                                         # one metre long, stretched
+    if b:
+        for x in (-1.3, 1.3):
+            for q in (-0.35, 0.35):
+                add_cyl(b, (x, q, 0), (x, q, 1), 0.055, BK, 6)
+    # converter in its ring, the hood and the oxygen lance over it
+    b = M("converter", c, *CONV)
+    if b:
+        lathe(b, (0, 0, 0), [(0.0, -3.9), (1.6, -3.9), (2.7, -3.0), (3.0, -1.6), (3.0, 1.5), (1.75, 3.9), (1.75, 4.2), (1.4, 4.2), (1.4, 3.4), (0.0, 3.4)], SH, 28, None, False)
+        lathe(b, (0, 0, 0), [(3.02, -0.7), (3.4, -0.6), (3.4, 0.6), (3.02, 0.7)], GR, 28)
+        for t in range(12):
+            a = math.pi * t / 6
+            add_box(b, (3.05, -0.14, -1.7), (3.25, 0.14, 1.7), DK, R("Z", math.degrees(a) + 15))
+        lathe(b, (0, 0, 0), [(1.38, 3.42), (1.38, 3.52)], ME, 24)
+        for q in (-1, 1):
+            add_cyl(b, (q * 3.2, 0, 0), (q * 4.4, 0, 0), 0.7, GR, 14)
     for q in (-1, 1):
-        add_cyl(k, (c + q * 3.2, 37.4, 8.4), (c + q * 5.2, 37.4, 8.4), 0.7, ST, 14)
-        add_box(k, (c + q * 5.2 - 0.9, 36.0, 0.2), (c + q * 5.2 + 0.9, 38.8, 9.6), GR)
-    add_prism(k, (c - 3.2, 34.8, c + 3.2, 40.6), 14.2, (c - 1.8, 36.4, c + 1.8, 40), 17.2, ST)
-    pipe(k, [(c, 38.2, 17.2), (c, 38.2, 25.5)], 1.6, ST, 16)
-    # continuous caster: tundish, bent strand, roller table to the rails
-    add_box(k, (c - 3.4, 26.2, 10.4), (c + 3.4, 28.6, 11.8), GR)
-    add_box(k, (c - 3.1, 26.5, 11.8), (c + 3.1, 28.3, 11.9), HOT)
-    for q in (-3.6, 3.6):
-        for y in (26, 28.8):
-            add_box(k, (c + q - 0.3, y - 0.3, 0.2), (c + q + 0.3, y + 0.3, 10.4), YE)
-    pts = [Vector((0, 26.6 - 8.2 * (1 - math.cos(t)), 1.8 + 8.4 * (1 - math.sin(t)))) for t in (math.pi / 2 * j / 10 for j in range(11))]
-    pts = [Vector((0, 27.4, 10.4))] + [Vector((0, 27.4 - 8.0 * (1 - math.cos(j * math.pi / 20)), 9.6 - 7.8 * math.sin(j * math.pi / 20))) for j in range(1, 11)] + [Vector((0, 15.0, 1.8))]
-    for q in (-1.7, 1.7):
-        for a, b in zip(pts, pts[1:]):
-            add_beam(k, a + Vector((c + q, 0, 0)), b + Vector((c + q, 0, 0)), 1.9, 0.34, SL)
-    for j, p in enumerate(pts[1:-1]):
-        add_cyl(k, (c - 3.3, p.y + 0.35, p.z + 0.4), (c + 3.3, p.y + 0.35, p.z + 0.4), 0.2, ST, 8)
-    for j in range(5):
-        add_cyl(k, (c - 3.2, 19 - j * 0.95, 1.4), (c + 3.2, 19 - j * 0.95, 1.4), 0.22, ST, 8)
-    for q in (-3.3, 3.3):
-        add_box(k, (c + q - 0.2, 14.8, 0.9), (c + q + 0.2, 20.5, 1.7), YE)
+        y, z = CONV
+        add_prism(k, (c + q * 5.0 - 1.1, y - 2.4, c + q * 5.0 + 1.1, y + 2.4), 0.2, (c + q * 5.0 - 0.8, y - 1.0, c + q * 5.0 + 0.8, y + 1.0), z + 1.1, GR)
+        add_cyl(k, (c + q * 5.8, y, z), (c + q * 6.5, y, z), 1.0, DK, 18)
+    add_box(k, (c + 6.4, CONV[0] - 0.9, 6.9), (c + 7.6, CONV[0] + 0.9, 9.6), GR)                                        # gearbox and motor that tip it
+    add_box(k, (c + 6.4, CONV[0] - 0.9, 0.2), (c + 7.6, CONV[0] + 0.9, 6.9), CO)
+    add_cyl(k, (c + 7.0, CONV[0] - 2.7, 8.4), (c + 7.0, CONV[0] - 0.9, 8.4), 0.6, MO, 16)
+    add_prism(k, (c - 3.0, 35.0, c + 3.0, 40.4), 13.6, (c - 1.9, 36.0, c + 1.9, 40.4), 17.2, GR)
+    for x in range(5):                                                             # cooled hood: ribs
+        a = -2.4 + x * 1.2
+        add_beam(k, (c + a * 1.12, 35.2, 13.8), (c + a * 0.75, 36.0, 17.0), 0.22, 0.22, ST)
+    pipe(k, [(c, 39.2, 17.0), (c, 39.2, 25.0), (c, 41.6, 33.7)], 1.15, CM, 16, 3.2)
+    for q in (-1.3, 1.3):                                                          # guide of the lance
+        add_box(k, (c + q - 0.2, 36.7, 17.2), (c + q + 0.2, 37.1, 29.5), FR)
+    add_box(k, (c - 1.6, 36.4, 29.5), (c + 1.6, 37.4, 30.1), FR)
+    add_cyl(k, (c - 0.9, 36.9, 30.6), (c + 0.9, 36.9, 30.6), 0.5, MO, 14)
+    add_cyl(k, (c, 36.9, 14.8), (c, 36.9, 28.8), 0.24, ST, 12)
+    add_box(k, (c - 1.2, 36.55, 26.8), (c + 1.2, 37.25, 27.9), YE)
+    b = M("steel", c, 0, 0)                                                        # out of the converter into the ladle
+    if b:
+        pipe(b, [(0, 33.3, 7.4), (0, 32.7, 6.7), (0, 32.35, 5.4), (0, 32.2, 3.0)], 0.3, ME, 10)
+        lathe(b, (0, 31.8, 3.5), [(1.65, 0), (1.65, 0.1)], ME, 26)                 # what is in the ladle already
+    b = M("pour", c, TUND, 0)                                                      # out of the ladle into the tundish
+    if b:
+        add_cyl(b, (0, 0, 11.4), (0, 0, 13.4), 0.2, ME, 10)
+    caster(k, c, X)
+    # cabinets, a cream tank with cooling water and the desk of the caster
+    add_box(k, (X + 1.8, 21.6, 0.2), (X + 5.0, 26.4, 3.0), GR)
+    for q in range(3):
+        add_box(k, (X + 5.0, 21.9 + q * 1.5, 0.6), (X + 5.06, 23.0 + q * 1.5, 2.6), DK)
+    add_box(k, (X + 1.7, 21.5, 3.0), (X + 5.1, 26.5, 3.2), ST)
+    lathe(k, (0, 0, 0), [(0.3, -0.2), (1.2, 0.3), (1.2, 4.6), (0.3, 5.1)], CM, 20, T(X + 3.4, 15.4, 2.2) @ R("X", -90))
+    for y in (16.6, 19.2):
+        add_box(k, (X + 2.6, y - 0.2, 0.2), (X + 4.2, y + 0.2, 1.6), DK)
+    pipe(k, [(X + 3.4, 20.5, 2.2), (X + 3.4, 21.1, 2.2), (X + 5.9, 21.1, 2.2), (X + 5.9, 21.1, 1.2)], 0.2, WB, 10)
     # blast furnace, a group of its own: arc furnaces stand here instead after that upgrade
     f = G("blast")
     # blast furnace, y 44..58: four columns, hearth, bosh, stack, charging top
     F = Vector((c - 2.6, 50.5, 0))
-    lathe(f, F, [(4.3, 0.2), (4.3, 7.0), (4.9, 8.4), (5.2, 11.5), (5.1, 13.0), (3.4, 27.0), (3.0, 28.4), (1.9, 30.2), (1.9, 32.6)], DK, 32)
+    lathe(f, F, [(4.3, 0.2), (4.3, 7.0), (4.9, 8.4), (5.2, 11.5), (5.1, 13.0), (3.4, 27.0), (3.0, 28.4), (1.9, 30.2), (1.9, 32.6)], SH, 32)
     for z, rr in ((7.2, 4.75), (13.2, 5.3), (17.6, 4.75), (22.0, 4.2), (26.4, 3.65)):
         lathe(f, F, [(rr, z), (rr, z + 0.5)], ST, 32)
-    lathe(f, F, [(6.0, 8.9), (6.35, 9.3), (6.35, 10.3), (6.0, 10.7), (5.6, 10.3), (5.6, 9.3)], GR, 32)          # hot blast ring
+    lathe(f, F, [(6.0, 8.9), (6.35, 9.3), (6.35, 10.3), (6.0, 10.7), (5.6, 10.3), (5.6, 9.3)], CM, 32)          # hot blast ring
     for j in range(14):
         t = 2 * math.pi * j / 14
         d = Vector((math.cos(t), math.sin(t), 0))
@@ -443,52 +638,63 @@ def build_line(i):
     for a in (-1, 1):
         for q in (-1, 1):
             p = F + Vector((a * 5.7, q * 5.7, 0))
-            add_box(f, (p.x - 0.4, p.y - 0.4, 0.2), (p.x + 0.4, p.y + 0.4, 33.5), YE)
+            add_box(f, (p.x - 0.4, p.y - 0.4, 0.2), (p.x + 0.4, p.y + 0.4, 33.5), FR)
     for z in (12.6, 19.6, 26.6, 33.5):
         x0, x1, y0, y1 = F.x - 6.3, F.x + 6.3, F.y - 6.3, F.y + 6.3
         for lo, hi in (((x0, y0), (x1, y0 + 1.7)), ((x0, y1 - 1.7), (x1, y1)), ((x0, y0), (x0 + 1.7, y1)), ((x1 - 1.7, y0), (x1, y1))):
             add_box(f, (*lo, z - 0.25), (*hi, z), ST)
         for p, q in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
-            add_handrail(f, (*p, z), (*q, z), YE, 1.1, 2.1)
+            add_handrail(f, (*p, z), (*q, z), FR, 1.1, 2.1)
     for z0, z1 in ((12.6, 19.6), (19.6, 26.6), (26.6, 33.5)):
         for q in (-5.7, 5.7):
-            add_beam(f, F + Vector((-5.7, q, z0)), F + Vector((5.7, q, z1)), 0.28, 0.28, YE)
-            add_beam(f, F + Vector((q, 5.7, z0)), F + Vector((q, -5.7, z1)), 0.28, 0.28, YE)
-    add_prism(f, (F.x - 1.4, F.y - 1.4, F.x + 1.4, F.y + 1.4), 34.0, (F.x - 2.7, F.y - 2.7, F.x + 2.7, F.y + 2.7), 37.0, GR)
-    add_box(f, (F.x - 3.0, F.y - 3.0, 37.0), (F.x + 3.0, F.y + 3.0, 40.4), GW)
-    add_box(f, (F.x - 3.3, F.y - 3.3, 40.4), (F.x + 3.3, F.y + 3.3, 40.7), RO)
+            add_beam(f, F + Vector((-5.7, q, z0)), F + Vector((5.7, q, z1)), 0.28, 0.28, FR)
+            add_beam(f, F + Vector((q, 5.7, z0)), F + Vector((q, -5.7, z1)), 0.28, 0.28, FR)
+    add_prism(f, (F.x - 1.4, F.y - 1.4, F.x + 1.4, F.y + 1.4), 34.0, (F.x - 2.7, F.y - 2.7, F.x + 2.7, F.y + 2.7), 37.0, FR)
+    add_box(f, (F.x - 3.0, F.y - 3.0, 37.0), (F.x + 3.0, F.y + 3.0, 38.4), OB)
+    add_box(f, (F.x - 3.02, F.y - 3.02, 38.4), (F.x + 3.02, F.y + 3.02, 41.0), GW)
+    windows_y(f, F.x - 1.8, F.x + 1.8, F.y + 3.05, 39.0, 40.3, 1.2)
+    add_box(f, (F.x - 3.3, F.y - 3.3, 41.0), (F.x + 3.3, F.y + 3.3, 41.3), RO)
     # gas uptakes, downcomer, dust catcher
     for a in (-1, 1):
-        pipe(f, [F + Vector((a * 1.5, -1.2, 29.2)), F + Vector((a * 2.9, -2.6, 32.5)), F + Vector((a * 2.9, -2.6, 42.5)), F + Vector((2.9, -2.6, 42.5 if a > 0 else 42.5))], 0.75, ST, 12)
+        pipe(f, [F + Vector((a * 1.5, -1.2, 29.2)), F + Vector((a * 2.9, -2.6, 32.5)), F + Vector((a * 2.9, -2.6, 42.5)), F + Vector((2.9, -2.6, 42.5 if a > 0 else 42.5))], 0.75, CM, 12)
     D = Vector((c + 6.9, 46.6, 0))
-    pipe(f, [F + Vector((2.9, -2.6, 42.5)), D + Vector((0, 0, 25.5)), D + Vector((0, 0, 21))], 0.95, ST, 14, 5)
-    lathe(f, D, [(0.6, 7.2), (2.4, 11.0), (2.4, 19.0), (1.0, 21.6)], GR, 24)
-    lathe(f, D, [(2.52, 14.6), (2.52, 15.2)], YE, 24)
+    pipe(f, [F + Vector((2.9, -2.6, 42.5)), D + Vector((0, 0, 25.5)), D + Vector((0, 0, 21))], 0.95, CM, 14, 5)
+    lathe(f, D, [(0.6, 7.2), (2.4, 11.0), (2.4, 19.0), (1.0, 21.6)], SH, 24)
+    lathe(f, D, [(2.52, 14.6), (2.52, 15.2)], FR, 24)
     for a in (-1.7, 1.7):
         for q in (-1.7, 1.7):
-            add_box(f, (D.x + a - 0.2, D.y + q - 0.2, 0.2), (D.x + a + 0.2, D.y + q + 0.2, 11.5), YE)
+            add_box(f, (D.x + a - 0.2, D.y + q - 0.2, 0.2), (D.x + a + 0.2, D.y + q + 0.2, 11.5), FR)
     # hot stoves
     for j in range(2):
         S = Vector((c + 6.9, 52.4 + j * 5.2, 0))
-        lathe(f, S, [(2.25, 0.2), (2.25, 23.5), (2.45, 23.6), (2.45, 25.0), (2.1, 26.4), (1.3, 27.5), (0.5, 27.9)], WH, 26)
+        lathe(f, S, [(2.25, 0.2), (2.25, 23.5), (2.45, 23.6), (2.45, 25.0), (2.1, 26.4), (1.3, 27.5), (0.5, 27.9)], CM, 26)
         for z in (6, 12, 18, 23.4):
-            lathe(f, S, [(2.36, z), (2.36, z + 0.35)], YE if z == 23.4 else ST, 26)
-        pipe(f, [S + Vector((-2.2, 0, 5)), S + Vector((-3.4, 0, 5)), (S.x - 3.4, F.y + 1.5, 9.8)], 0.55, GR, 10)
+            lathe(f, S, [(2.36, z), (2.36, z + 0.35)], FR if z == 23.4 else ST, 26)
+        pipe(f, [S + Vector((-2.2, 0, 5)), S + Vector((-3.4, 0, 5)), (S.x - 3.4, F.y + 1.5, 9.8)], 0.55, CM, 10)
     # tap channel glowing in front of the hearth
-    add_box(f, (F.x - 0.45, 42, 3.2), (F.x + 0.45, 46.6, 3.5), HOT)
+    add_box(f, (F.x - 0.45, 42, 3.2), (F.x + 0.45, 46.6, 3.5), ME)
     add_box(f, (X + 0.8, 42, 0.2), (X + 13.6, 45.6, 3.2), CO)
+    # cast house round its foot: rusty base, corrugated walls, a low roof the furnace stands out of
+    x0, x1, y0, y1 = X + 0.7, X + 13.9, 45.2, 57.4
+    add_box(f, (x0, y0, 0.2), (x1, y1, 3.3), OB)
+    add_box(f, (x0 + 0.05, y0 + 0.05, 3.3), (x1 - 0.05, y1 - 0.05, 6.2), WA)
+    gable(f, x0, x1, y0, y1, 6.2, 2.5, RO, 0.5, 0.25)
+    windows_y(f, x0 + 1.4, x1 - 1.4, y1 - 0.02, 3.9, 5.7, 1.7)
+    for q in (x0 + 2.6, x1 - 5.4):                                                 # gates for the slag cars
+        add_box(f, (q, y1 - 0.05, 0.2), (q + 2.8, y1 + 0.08, 3.0), BK)
     # charging conveyor from the feed gallery at the back to the top
-    lattice(f, (F.x, 63.0, 15.0), (F.x, 53.2, 38.2), 1.5, 2.8, YE, 2.4, 0.16)                                # skip hoist: bridge, rails, two skips
+    lattice(f, (F.x, 63.0, 15.0), (F.x, 53.2, 38.2), 1.5, 2.8, FR, 2.4, 0.16)                                # skip hoist: bridge, rails, two skips
     A, B = Vector((F.x, 63.0, 16.6)), Vector((F.x, 53.2, 39.8))
     for q in (-1.1, -0.2, 0.2, 1.1):
         add_beam(f, A + Vector((q, 0, 0)), B + Vector((q, 0, 0)), 0.12, 0.16, ST)
-    for q, at in ((-0.65, 0.3), (0.65, 0.78)):
-        p, e = A.lerp(B, at) + Vector((q, 0.45, 0.2)), (B - A).normalized()
-        add_beam(f, p, p + e * 2.6, 1.0, 1.1, RD)
-        add_beam(f, p + e * 2.6, B + Vector((q, 0.45, 0.2)), 0.06, 0.06, DK)
-    add_box(f, (F.x - 1.9, 60.0, 13.4), (F.x + 1.9, 63.9, 16.0), GR)
-    # duct of the converter to the collecting main
-    pipe(r, [(c + 4.2, 38.2, 27.5), (c + 4.2, 38.2, 33.7), (c + 4.2, 41.6, 33.7)], 1.05, ST, 14)
+    e = (B - A).normalized()
+    for q, w in ((-0.65, 1.5), (0.65, 9.0 + 1.7 * i)):                             # two skips, every furnace has them at another height
+        o = A + Vector((q, 0.45, 0.2)) + e * w
+        add_beam(f, o, o + e * 2.6, 1.0, 1.1, RD)
+        add_beam(f, o + e * 0.2 + Vector((0, -0.35, 0.5)), o + e * 2.4 + Vector((0, -0.35, 0.5)), 0.8, 0.3, RU)
+    for q in (-0.65, 0.65):
+        add_beam(f, A + Vector((q, 0.45, 0.2)), B + Vector((q, 0.45, 0.2)), 0.05, 0.05, DK)
+    add_box(f, (F.x - 1.9, 60.0, 13.4), (F.x + 1.9, 63.9, 16.0), OB)
 
 
 def build_duct(f, x0, x1, r):
@@ -497,28 +703,22 @@ def build_duct(f, x0, x1, r):
 
 def build_common():
     f = G("furnace")
-    w = G("line_wall")
     build_duct(f, 38, 120, 1.4)                                                    # the duct of the exhaust grows on its way to the chimney
     lathe(f, (0, 0, 0), [(1.4, 0), (2.2, 5)], ST, 20, T(120, 41.6, 33.7) @ R("Y", 90))
     pipe(f, [(125, 41.6, 33.7), (204, 41.6, 33.7)], 2.2, ST, 20, 6)                 # from here on: build_bypass or build_filter
     for x in (45, 85, 145, 185):                                                   # yellow rings: this one carries the exhaust
         r = 1.52 if x < 120 else 2.32
-        add_cyl(f, (x, 41.6, 33.7), (x + 1.6, 41.6, 33.7), r, YE, 20)
-    pipe(f, [(38, 42.9, 29.6), (200, 42.9, 29.6)], 0.55, YE, 10, 8)
+        add_cyl(f, (x, 41.6, 33.7), (x + 1.6, 41.6, 33.7), r, FR, 20)
+    pipe(f, [(38, 42.9, 29.6), (200, 42.9, 29.6)], 0.55, FR, 10, 8)
     pipe(f, [(38, 44.1, 28.8), (221.8, 44.1, 28.8), (221.8, 48.6, 28.8)], 0.45, WH, 10, 8)                              # oxygen
-    pipe(f, [(45, 42.5, 27.4), (219.2, 42.5, 27.4), (219.2, 58.2, 27.4), (225.5, 58.2, 27.4), (225.5, 60.9, 27.4), (225.5, 60.9, 5.4)], 0.4, GR, 10, 8)     # water
+    pipe(f, [(45, 42.5, 27.4), (219.2, 42.5, 27.4), (219.2, 58.2, 27.4), (225.5, 58.2, 27.4), (225.5, 60.9, 27.4), (225.5, 60.9, 5.4)], 0.4, WB, 10, 8)     # water
     for x in range(40, 201, 20):
-        add_box(f, (x - 0.35, 42.4, 0.2), (x + 0.35, 43.0, 31.4), YE)
-        add_box(f, (x - 0.4, 39.4, 31.0), (x + 0.4, 45.2, 31.5), YE)
+        add_box(f, (x - 0.35, 42.4, 0.2), (x + 0.35, 43.0, 31.4), FR)
+        add_box(f, (x - 0.4, 39.4, 31.0), (x + 0.4, 45.2, 31.5), FR)
     gallery(f, (30, 61.8, 13.0), (200, 61.8, 13.0), 3.4, 3.0, 9)                                               # feed gallery behind the furnaces
-    for x in (40, 200):                                                            # end walls of the halls
-        add_box(w, (x - 0.2, 14, 0.2), (x + 0.2, 27, 15.6), WA)
-        add_box(w, (x - 0.2, 27, 0.2), (x + 0.2, 42, 26), WA)
-        windows_x(w, x, 29, 40, 19.5, 24.0)
-        w.faces.new([w.verts.new(p) for p in ((x, 27, 26), (x, 42, 26), (x, 34.5, 29.3))]).material_index = WA
-
-
+    runway(G("inside"), 40.0 + 20 * LINES)
 # ---------------------------------------------------------------- silo towers, one behind every bulk module, y 14..28
+SLABS = 119.0 / 6                                                  # from slab to slab on the roller table
 BULK = [RU] * 4 + [DK] * 4 + [LI] * 2 + [CL] * 2 + [SG] * 4                   # ore, scrap, limestone, coal, slag
 CHIMNEY = (209.5, 57.4, 95.0)                                      # axis (before it moves back with the rest), height
 TY, TR, T0, T1 = 21.0, 4.3, 9.0, 30.0                              # axis, radius, lower and upper edge of the shell
@@ -532,27 +732,28 @@ def build_towers():
         for k in range(1, 7):                                                      # rings of the shell
             z = T0 + (T1 - T0) * k / 7
             lathe(f, (x, TY, 0), [(TR + 0.02, z), (TR + 0.14, z + 0.06), (TR + 0.14, z + 0.26), (TR + 0.02, z + 0.32)], DK, 32)
-        for z, h, m in ((T0 - 0.1, 0.9, YE), (T1 - 0.9, 0.9, YE), (T1 - 4.6, 2.2, load)):       # the wide band shows what is inside
+        for z, h, m in ((T0 - 0.1, 0.9, FR), (T1 - 0.9, 0.9, FR), (T1 - 4.6, 2.2, load)):       # the wide band shows what is inside
             lathe(f, (x, TY, 0), [(TR + 0.03, z), (TR + 0.18, z), (TR + 0.18, z + h), (TR + 0.03, z + h)], m, 32)
         for k in range(8):                                                         # legs
             t = math.pi * (k + 0.5) / 4
             px, py = x + (TR - 0.25) * math.cos(t), TY + (TR - 0.25) * math.sin(t)
-            add_box(f, (px - 0.28, py - 0.28, 0.2), (px + 0.28, py + 0.28, T0 + 0.5), YE)
+            add_box(f, (px - 0.28, py - 0.28, 0.2), (px + 0.28, py + 0.28, T0 + 0.5), FR)
         for k in range(16):                                                        # railing of the roof
             a, b = (Vector((x + (TR - 0.1) * math.cos(math.pi * q / 8), TY + (TR - 0.1) * math.sin(math.pi * q / 8), T1 + 0.45)) for q in (k, k + 1))
-            add_handrail(f, a, b, YE, 1.1, 3)
+            add_handrail(f, a, b, FR, 1.1, 3)
         add_box(f, (x - 1.0, TY - 1.0, 2.9), (x + 1.0, TY + 1.0, 4.5), GR)         # feeder on the belt below
     add_box(f, (5, TY - 1.0, 1.5), (167, TY + 1.0, 2.9), GW)                       # belt that takes everything to the crusher
     for x in range(6, 167, 10):
-        add_box(f, (x - 0.25, TY - 0.8, 0.2), (x + 0.25, TY + 0.8, 1.5), YE)
+        add_box(f, (x - 0.25, TY - 0.8, 0.2), (x + 0.25, TY + 0.8, 1.5), FR)
     for q in (26.1, 28.0):                                                         # roller table: slabs from the casters to the store
-        add_box(f, (42, q - 0.12, 1.0), (169, q + 0.12, 1.5), YE)
+        add_box(f, (42, q - 0.12, 1.0), (169, q + 0.12, 1.5), FR)
     for x in range(42, 169, 2):
         add_cyl(f, (x + 0.5, 26.1, 1.45), (x + 0.5, 28.0, 1.45), 0.2, ST, 8)
         if x % 10 == 2:
             add_box(f, (x + 0.2, 26.0, 0.2), (x + 0.8, 28.1, 1.0), DK)
-    for x in (47, 68, 90, 112, 131, 152):
-        add_box(f, (x, 26.4, 1.65), (x + 7, 27.7, 2.1), SL)
+    b = M("slab", 42.5, 0, 0)                                                      # all of them are one part: it moves by one gap and starts again
+    for q in range(6):
+        add_box(b, (SLABS * q, 26.4, 1.65), (SLABS * q + 7, 27.7, 2.1), SL)
     # gallery that fills the towers, with a house over every kind of load
     gallery(g, (4, TY, 32.0), (166, TY, 32.0), 3.4, 3.0, 0)
     for x0, x1 in ((6.6, 15.4), (76.6, 85.4), (156.6, 165.4)):
@@ -566,17 +767,17 @@ def build_towers():
         y = 15.7
         for a in (-1.15, 1.15):
             for q in (-1.15, 1.15):
-                add_box(f, (x + a - 0.12, y + q - 0.12, 0.2), (x + a + 0.12, y + q + 0.12, T1 + 2.2), YE)
+                add_box(f, (x + a - 0.12, y + q - 0.12, 0.2), (x + a + 0.12, y + q + 0.12, T1 + 2.2), FR)
         n = 8
         for k in range(n):
             z0, z1 = 0.4 + (T1 + 0.2) * k / n, 0.4 + (T1 + 0.2) * (k + 1) / n
             q = -1.15 if k % 2 else 1.15
             add_beam(f, (x - q, y, z0), (x + q, y, z1), 1.0, 0.16, ST)
             for w in (-1.15, 1.15):
-                add_beam(f, (x - q, y + w, z0), (x + q, y + w, z1), 0.12, 0.12, YE)
-                add_beam(f, (x - 1.15, y + w, z1), (x + 1.15, y + w, z1), 0.12, 0.12, YE)
+                add_beam(f, (x - q, y + w, z0), (x + q, y + w, z1), 0.12, 0.12, FR)
+                add_beam(f, (x - 1.15, y + w, z1), (x + 1.15, y + w, z1), 0.12, 0.12, FR)
             for w in (-1.15, 1.15):
-                add_beam(f, (x + w, y - 1.15, z1), (x + w, y + 1.15, z1), 0.12, 0.12, YE)
+                add_beam(f, (x + w, y - 1.15, z1), (x + w, y + 1.15, z1), 0.12, 0.12, FR)
         deck(f, x - 1.2, y, x + 1.2, TY, T1 + 0.6)
 
 
@@ -585,7 +786,7 @@ def build_lift():
     b = G("lift")
     y, z = 44.0, 30.0
     for a, q in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
-        add_beam(b, (11 + a * 5.0, y + q * 5.0, 0.2), (11 + a * 3.0, y + q * 3.0, z), 0.6, 0.6, YE)
+        add_beam(b, (11 + a * 5.0, y + q * 5.0, 0.2), (11 + a * 3.0, y + q * 3.0, z), 0.6, 0.6, FR)
     n = 5
     for k in range(n):
         w0, w1 = 5.0 - 2.0 * k / n, 5.0 - 2.0 * (k + 1) / n
@@ -593,9 +794,9 @@ def build_lift():
         c0 = [Vector((11 + a * w0, y + q * w0, max(z0, 0.3))) for a, q in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         c1 = [Vector((11 + a * w1, y + q * w1, z1)) for a, q in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         for j in range(4):
-            add_beam(b, c1[j], c1[(j + 1) % 4], 0.34, 0.34, YE)
-            add_beam(b, c0[j], c1[(j + 1) % 4], 0.26, 0.26, YE)
-            add_beam(b, c0[(j + 1) % 4], c1[j], 0.26, 0.26, YE)
+            add_beam(b, c1[j], c1[(j + 1) % 4], 0.34, 0.34, FR)
+            add_beam(b, c0[j], c1[(j + 1) % 4], 0.26, 0.26, FR)
+            add_beam(b, c0[(j + 1) % 4], c1[j], 0.26, 0.26, FR)
     add_box(b, (7.4, y - 3.6, z), (14.6, y + 3.6, 41), GW)
     add_box(b, (7.1, y - 3.9, 41), (14.9, y + 3.9, 41.4), RO)
     windows_y(b, 8.4, 13.6, y - 3.65, 37.0, 39.6, 1.7)
@@ -616,9 +817,9 @@ def build_dock():
     b, r, k = G("dock"), G("dock_roof"), G("dock_in")
     x0, x1 = 167.4, W - 0.4
     for x in (x0, 183.4, 199.4, 215.4, W - 0.8):
-        add_box(b, (x - 0.4, 14.2, 0.2), (x + 0.4, 15.0, 14), YE)
-        add_box(b, (x - 0.4, 27.4, 0.2), (x + 0.4, 28.2, 14), YE)
-    add_box(b, (x0, 14.2, 11.6), (x1, 14.7, 14), GR)
+        add_box(b, (x - 0.4, 14.2, 0.2), (x + 0.4, 15.0, 14), FR)
+        add_box(b, (x - 0.4, 27.4, 0.2), (x + 0.4, 28.2, 14), FR)
+    add_box(b, (x0, 14.2, 11.6), (x1, 14.7, 14), OB)
     windows_y(b, x0 + 1, x1 - 1, 14.15, 12.0, 13.6, 1.9)
     add_box(b, (x0 - 0.2, 14.4, 0.2), (x0 + 0.2, 28, 14), WA)
     add_box(b, (W - 0.7, 14.4, 0.2), (W - 0.3, 28, 14), WA)
@@ -634,7 +835,7 @@ def build_dock():
 def build_raw():
     b = G("raw")
     # crusher tower
-    add_box(b, (22.5, 24, 0.2), (37.5, 43, 4), CO)
+    add_box(b, (22.5, 24, 0.2), (37.5, 43, 4), OB)
     add_box(b, (22.8, 24.3, 4), (37.2, 42.7, 24), WA)
     add_box(b, (22.6, 24.1, 21.6), (37.4, 42.9, 24), GR)
     windows_y(b, 24.2, 35.8, 24.25, 15.5, 20.4, 2.0)
@@ -660,12 +861,12 @@ def build_product():
     b, r, k = G("prod"), G("prod_roof"), G("prod_in")
     # steel store: open front, travelling crane
     for x in (161, 171, 181, 191):
-        add_box(b, (x - 0.4, 14.2, 0.2), (x + 0.4, 15.0, 14), YE)
-        add_box(b, (x - 0.4, 33.2, 0.2), (x + 0.4, 34.0, 14), YE)
+        add_box(b, (x - 0.4, 14.2, 0.2), (x + 0.4, 15.0, 14), FR)
+        add_box(b, (x - 0.4, 33.2, 0.2), (x + 0.4, 34.0, 14), FR)
     add_box(b, (160.6, 34, 0.2), (191.6, 34.4, 14), WA)
     add_box(b, (191.3, 14.4, 0.2), (191.7, 34, 14), WA)
     windows_x(b, 191.75, 17, 32, 9.5, 12.5)
-    add_box(b, (160.6, 14.2, 11.6), (191.6, 14.7, 14), GR)
+    add_box(b, (160.6, 14.2, 11.6), (191.6, 14.7, 14), OB)
     windows_y(b, 162, 190.5, 14.15, 12.0, 13.6, 1.9)
     gable(r, 160.6, 191.6, 14.2, 34.2, 14, 3.6, RO)
     lantern(r, 164, 188, 24.2, 17.5)
@@ -673,7 +874,7 @@ def build_product():
         add_box(k, (160.6, y - 0.3, 10.2), (191.4, y + 0.3, 11), YE)
     add_box(k, (175, 15.2, 11), (176, 33.2, 12.2), YE)
     add_box(k, (177.6, 15.2, 11), (178.6, 33.2, 12.2), YE)
-    add_box(k, (174.8, 21, 12.2), (178.8, 24, 13.3), GR)
+    add_box(k, (174.8, 21, 12.2), (178.8, 24, 13.3), MO)
     for a in range(4):                                                             # stacks of slabs
         for q in range(3):
             for z in range(3 + (a + q) % 3):
@@ -685,7 +886,7 @@ def build_product():
         add_box(b, (180.3, 48.3, z), (188.7, 56.7, z + 0.7), GR)
     for x in (180.4, 188.6):
         for y in (48.4, 56.6):
-            add_box(b, (x - 0.3, y - 0.3, 0.2), (x + 0.3, y + 0.3, 35.6), YE)
+            add_box(b, (x - 0.3, y - 0.3, 0.2), (x + 0.3, y + 0.3, 35.6), FR)
     deck(b, 180, 48, 189, 57, 35.7)
     number(b, "2", 185.8, 48.3, 28.2, 2.4, GR)
     for q in ((-2.1, 29.2), (0.2, 29.2)):                                          # "O2" as two rings
@@ -695,7 +896,7 @@ def build_product():
         lathe(b, (164.4 + i * 5.6, 38.6, 0), [(2.2, 1.0), (2.4, 1.8), (2.4, 14), (1.6, 15.2), (0.4, 15.6)], WH, 24)
         lathe(b, (164.4 + i * 5.6, 38.6, 0), [(2.5, 9.0), (2.5, 10.2)], GR, 24)
     lathe(b, (0, 0, 0), [(1.1, 0), (1.1, 0.14)], WH, 28, T(183.4, 48.32, 29.4) @ R("X", 90))
-    pipe(b, [(164.4, 38.6, 15.6), (164.4, 38.6, 17), (178.6, 38.6, 17), (178.6, 38.6, 9.9), (184.5, 38.6, 9.9), (184.5, 48.4, 9.9)], 0.35, YE, 8)
+    pipe(b, [(164.4, 38.6, 15.6), (164.4, 38.6, 17), (178.6, 38.6, 17), (178.6, 38.6, 9.9), (184.5, 38.6, 9.9), (184.5, 48.4, 9.9)], 0.35, FR, 8)
     add_box(b, (180, 36.5, 0.2), (190.5, 45, 7), GR)
     add_box(b, (179.7, 36.2, 7), (190.8, 45.3, 7.4), ST)
     for i in range(3):
@@ -707,7 +908,7 @@ def build_product():
     add_box(b, (182, 62.95, 0.2), (191, 63.05, 1.0), GR)
     for q in (184.0, 187.0):
         lathe(b, (q, 60.9, 5.4), [(0.9, 0), (0.9, 1.1), (0.4, 1.5)], GR, 16)
-    add_cyl(b, (WATER - EAST, 63.0, 1.0), (WATER - EAST, 64.0, 1.0), 0.55, GR, 14)
+    add_cyl(b, (WATER - EAST, 63.0, 1.0), (WATER - EAST, 64.0, 1.0), 0.55, WB, 14)
     add_cyl(b, (WATER - EAST, 63.0, 1.0), (WATER - EAST, 63.25, 1.0), 0.85, ST, 14)
     # control tower: the automation option
     add_box(b, (163.5, 43.4, 0.2), (169.5, 47.6, 14), CO)
@@ -728,13 +929,13 @@ def build_chimney():
         lathe(c, (x, y, 0), [(r(z), z), (r(z + 5), z + 5)], WH if i % 2 else RD, 40, None, False)      # no lids: the top is open
     lathe(c, (x, y, 0), [(r(h) + 0.05, h - 1.2), (r(h) + 0.35, h - 1.0), (r(h) + 0.35, h), (r(h) - 0.5, h), (r(h) - 0.5, h - 1.5)], DK, 40, None, False)
     lathe(c, (x, y, 0), [(0.0, h - 16.3), (r(h) - 0.3, h - 16.3), (r(h) - 0.3, h - 1.4), (r(h) - 0.51, h - 1.4), (r(h) - 0.6, h - 16), (0.0, h - 16)], BK, 40, None, False)        # the bore, black with soot; a closed shell, or its faces get turned outwards
-    lathe(c, (x, y, 29.6), [(r(33) + 0.1, 0), (r(33) + 0.7, 0.6), (r(33) + 0.7, 7.4), (r(33) + 0.1, 8)], YE, 40)       # collar where the duct comes in
+    lathe(c, (x, y, 29.6), [(r(33) + 0.1, 0), (r(33) + 0.7, 0.6), (r(33) + 0.7, 7.4), (r(33) + 0.1, 8)], FR, 40)       # collar where the duct comes in
     for z in (h - 27, h - 52):                                                     # platforms with lamps
         q = r(z)
         lathe(c, (x, y, z), [(q - 0.1, 0), (q + 1.3, 0), (q + 1.3, 0.25), (q - 0.1, 0.25)], ST, 32)
         for k in range(16):
             a, b = (Vector((x + (q + 1.2) * math.cos(math.pi * j / 8), y + (q + 1.2) * math.sin(math.pi * j / 8), z + 0.25)) for j in (k, k + 1))
-            add_handrail(c, a, b, YE, 1.1, 3)
+            add_handrail(c, a, b, FR, 1.1, 3)
         for k in range(4):
             t = math.pi * (k + 0.5) / 2
             add_box(c, (x + (q + 0.9) * math.cos(t) - 0.25, y + (q + 0.9) * math.sin(t) - 0.25, z + 0.3), (x + (q + 0.9) * math.cos(t) + 0.25, y + (q + 0.9) * math.sin(t) + 0.25, z + 0.9), HOT)
@@ -743,13 +944,13 @@ def build_chimney():
         q, e = y - r(z) - 0.35, min(z + 6, h - 2)
         q1 = y - r(e) - 0.35
         for a in (-0.45, 0.45):
-            add_beam(c, (x + a, q, z), (x + a, q1, e), 0.12, 0.12, YE)
+            add_beam(c, (x + a, q, z), (x + a, q1, e), 0.12, 0.12, FR)
         for j in range(3):
             w = z + (e - z) * j / 3
             v = y - r(w) - 0.35
-            add_box(c, (x - 0.6, v - 0.75, w), (x + 0.6, v - 0.65, w + 0.12), YE)
+            add_box(c, (x - 0.6, v - 0.75, w), (x + 0.6, v - 0.65, w + 0.12), FR)
             for a in (-0.6, 0.5):
-                add_box(c, (x + a, v - 0.7, w), (x + a + 0.1, v + 0.3, w + 0.12), YE)
+                add_box(c, (x + a, v - 0.7, w), (x + a + 0.1, v + 0.3, w + 0.12), FR)
         z = e if e < h - 2 else h
     for z in range(8, int(h) - 26, 6):
         lathe(c, (x, y, 0), [(r(z) + 0.02, z), (r(z) + 0.12, z + 0.1), (r(z + 0.5) + 0.02, z + 0.5)], ST, 40)
@@ -776,17 +977,17 @@ def build_filter():
     f = G("filter")
     x, y = SCRUB
     pipe(f, [(204, 55.6, 33.7), (225.5, 55.6, 33.7), (225.5, 55.6, 27.6)], 2.2, ST, 20, 6)
-    add_cyl(f, (206.5, 55.6, 33.7), (208.1, 55.6, 33.7), 2.32, YE, 20)
-    add_box(f, (211.2, 55.3, 0.2), (211.8, 55.9, 31.6), YE)
+    add_cyl(f, (206.5, 55.6, 33.7), (208.1, 55.6, 33.7), 2.32, FR, 20)
+    add_box(f, (211.2, 55.3, 0.2), (211.8, 55.9, 31.6), FR)
     # bag filter: legs, hoppers, body with ribs, plenum
     x0, y0, x1, y1 = 219.4, 49.9, 231.2, 59.7
     for a in (x0, x1):
         for q in (y0, y1):
-            add_box(f, (a - 0.3, q - 0.3, 0.2), (a + 0.3, q + 0.3, 15.4), YE)
-        add_box(f, (a - 0.25, y0, 11.0), (a + 0.25, y1, 11.6), YE)
-        add_beam(f, (a, y0, 1.0), (a, y1, 11.0), 0.3, 0.3, YE)
+            add_box(f, (a - 0.3, q - 0.3, 0.2), (a + 0.3, q + 0.3, 15.4), FR)
+        add_box(f, (a - 0.25, y0, 11.0), (a + 0.25, y1, 11.6), FR)
+        add_beam(f, (a, y0, 1.0), (a, y1, 11.0), 0.3, 0.3, FR)
     for q in (y0, y1):
-        add_box(f, (x0, q - 0.25, 11.0), (x1, q + 0.25, 11.6), YE)
+        add_box(f, (x0, q - 0.25, 11.0), (x1, q + 0.25, 11.6), FR)
     dx, dy = (x1 - x0) / 3, (y1 - y0) / 2
     for i in range(3):
         for k in range(2):
@@ -795,26 +996,26 @@ def build_filter():
     for k in range(2):
         add_cyl(f, (x0 + 0.8, y0 + dy * (k + 0.5), 11.7), (x1 - 0.8, y0 + dy * (k + 0.5), 11.7), 0.42, DK, 12)
     add_box(f, (x0 - 0.2, y0 - 0.2, 15.4), (x1 + 0.2, y1 + 0.2, 23.6), GW)
-    add_box(f, (x0 - 0.35, y0 - 0.35, 15.3), (x1 + 0.35, y1 + 0.35, 15.8), YE)
+    add_box(f, (x0 - 0.35, y0 - 0.35, 15.3), (x1 + 0.35, y1 + 0.35, 15.8), FR)
     for i in range(7):
         a = x0 + (x1 - x0) * i / 6
         for q in (y0 - 0.3, y1 + 0.3):
-            add_box(f, (a - 0.12, q - 0.12, 15.8), (a + 0.12, q + 0.12, 23.6), YE)
+            add_box(f, (a - 0.12, q - 0.12, 15.8), (a + 0.12, q + 0.12, 23.6), FR)
     for i in range(6):
         q = y0 + (y1 - y0) * i / 5
         for a in (x0 - 0.3, x1 + 0.3):
-            add_box(f, (a - 0.12, q - 0.12, 15.8), (a + 0.12, q + 0.12, 23.6), YE)
+            add_box(f, (a - 0.12, q - 0.12, 15.8), (a + 0.12, q + 0.12, 23.6), FR)
     add_box(f, (x0 - 0.4, y0 - 0.4, 23.6), (x1 + 0.4, y1 + 0.4, 25.8), ST)
     deck(f, x0 - 0.8, y0 - 0.8, x1 + 0.7, y1 + 0.8, 26.0)
     add_prism(f, (222.0, 52.3, 229.0, 58.9), 26.0, (223.6, 53.7, 227.4, 57.5), 28.2, ST)
     for i in range(5):                                                             # pulse valves of the bags
-        add_cyl(f, (x0 + 0.6 + i * 0.55, y0 + 0.5, 26.6), (x0 + 0.6 + i * 0.55, y1 - 0.5, 26.6), 0.16, YE, 8)
+        add_cyl(f, (x0 + 0.6 + i * 0.55, y0 + 0.5, 26.6), (x0 + 0.6 + i * 0.55, y1 - 0.5, 26.6), 0.16, FR, 8)
     # from the filter into the scrubber, gas rises against the spray, out at the top into the chimney
     pipe(f, [(220.6, 56.4, 19.6), (x, y, 19.6)], 1.7, ST, 20)
     lathe(f, (x, y, 0), [(4.3, 0.2), (4.3, 1.0), (3.9, 1.0)], CO, 32)
     lathe(f, (x, y, 0), [(4.0, 1.0), (4.0, 10), (4.0, 19), (4.0, 28), (4.0, 37), (3.0, 39.4), (0.9, 40.2), (0.9, 41.4), (0, 41.4)], GR, 36)
     for z in (1.0, 9.0, 17.0, 29.4, 36.6):
-        lathe(f, (x, y, 0), [(4.0, z), (4.14, z), (4.14, z + 0.5), (4.0, z + 0.5)], YE, 36)
+        lathe(f, (x, y, 0), [(4.0, z), (4.14, z), (4.14, z + 0.5), (4.0, z + 0.5)], FR, 36)
     pipe(f, [(x, y, 33.7), (209.5, 71.4, 33.7)], 2.2, ST, 20)
     for i, z in enumerate((22.0, 24.2, 26.4)):                                     # three levels of spray, each with its own pump
         lathe(f, (x, y, 0), [(4.0, z), (4.45, z), (4.45, z + 0.45), (4.0, z + 0.45)], ST, 36)
@@ -825,29 +1026,29 @@ def build_filter():
     lathe(f, (x, y, 28.6), [(4.0, 0), (5.2, 0), (5.2, 0.2), (4.0, 0.2)], ST, 32)
     for k in range(16):
         a, b = (Vector((x + 5.1 * math.cos(math.pi * j / 8), y + 5.1 * math.sin(math.pi * j / 8), 28.8)) for j in (k, k + 1))
-        add_handrail(f, a, b, YE, 1.1, 3)
+        add_handrail(f, a, b, FR, 1.1, 3)
     # limestone slurry on one side, sulfur on the other
     lathe(f, (206.6, 63.8, 0), [(1.5, 0.2), (1.5, 5.6), (0.0, 5.9)], ST, 24)
-    lathe(f, (206.6, 63.8, 0), [(1.6, 4.4), (1.6, 5.0)], YE, 24)
+    lathe(f, (206.6, 63.8, 0), [(1.6, 4.4), (1.6, 5.0)], FR, 24)
     add_box(f, (206.2, 63.4, 5.8), (207.0, 64.2, 6.9), DK)
     pipe(f, [(207.9, 63.8, 4.0), (211.0, 63.8, 4.0)], 0.25, GR, 10)
     lathe(f, (SULFUR, 73.8, 0), [(0.5, 2.2), (2.1, 5.2), (2.1, 12.6), (1.2, 13.8), (0.0, 14.0)], ST, 28)
     for z in (5.2, 11.9):
-        lathe(f, (SULFUR, 73.8, 0), [(2.2, z), (2.2, z + 0.6)], YE, 28)
+        lathe(f, (SULFUR, 73.8, 0), [(2.2, z), (2.2, z + 0.6)], FR, 28)
     for a in (-1.6, 1.6):
         for q in (-1.6, 1.6):
-            add_box(f, (SULFUR + a - 0.18, 73.8 + q - 0.18, 0.2), (SULFUR + a + 0.18, 73.8 + q + 0.18, 6.4), YE)
-    pipe(f, [(218.4, 64.0, 11.0), (219.7, 64.0, 11.0), (219.7, 70.4, 11.0), (219.7, 70.4, 15.2), (219.0, 73.8, 15.2), (219.0, 73.8, 13.8)], 0.3, YE, 10)
+            add_box(f, (SULFUR + a - 0.18, 73.8 + q - 0.18, 0.2), (SULFUR + a + 0.18, 73.8 + q + 0.18, 6.4), FR)
+    pipe(f, [(218.4, 64.0, 11.0), (219.7, 64.0, 11.0), (219.7, 70.4, 11.0), (219.7, 70.4, 15.2), (219.0, 73.8, 15.2), (219.0, 73.8, 13.8)], 0.3, FR, 10)
     add_box(f, (SULFUR - 0.75, 72.8, 0.7), (SULFUR + 0.75, 78.0, 1.0), DK)          # belt to the port
     for a in (-0.85, 0.7):
-        add_box(f, (SULFUR + a, 72.8, 0.5), (SULFUR + a + 0.15, 78.0, 1.35), YE)
+        add_box(f, (SULFUR + a, 72.8, 0.5), (SULFUR + a + 0.15, 78.0, 1.35), FR)
 
 
 def build_control():
     """Glass control room on the roof between the lines and the store; belongs to the automation option."""
     c = G("control")
     add_box(c, (161.0, 29.0, 14), (168.6, 36.0, 19.4), GW)
-    add_box(c, (160.6, 27.4, 19.4), (172.6, 37.4, 20.0), YE)
+    add_box(c, (160.6, 27.4, 19.4), (172.6, 37.4, 20.0), FR)
     add_box(c, (161.2, 28.0, 20.0), (172.0, 36.8, 23.2), BK)
     windows_y(c, 161.2, 172.0, 27.95, 20.4, 22.9, 1.35)
     windows_x(c, 172.05, 28, 36.8, 20.4, 22.9, 1.45)
@@ -861,50 +1062,97 @@ def build_control():
 # ---------------------------------------------------------------- systems a player can add; the yard at the back, y 78..102, places as they are in the end
 CRUSH, POWER, HEAT, ELECTRODE, COOL, SERVER = 32.0, 72.0, 118.0, 160.0, 191.0, 210.0        # middle of each along x
 GRAPHITE = 173.0                                                   # its port
+RAMP = (4.4, 14.4, 100.0, 80.0, -5.4)                              # the way down for trucks: x from, to; y where it starts to fall, y and z where it is down
+# the ground is sunk there by three tiles: Pit in mod/MillData.cs, one tile wider than what is seen
 LOTS = ((20.0, 50.4), (52.0, 92.0), (97.0, 137.0), (145.0, 177.6), (180.2, 201.8), (203.8, 217.0))
 
 
 def build_arc(i):
-    """Electric arc furnace instead of the blast furnace: vessel, roof with three electrodes on a mast, transformer house, scrap and ore chute."""
+    """Electric arc furnace instead of the blast furnace: vessel, a lid that swings away with its three electrodes, a crane with the
+    basket of scrap on a brown portal, transformer house."""
     a = G("arc")
     X = 40 + 20 * i
     x, y = X + 8.4, 50.5
     add_box(a, (x - 6.4, 44.2, 0.2), (x + 6.4, 57.2, 5.0), CO)                      # working platform
     for s, e in (((x - 6.4, 44.2), (x + 6.4, 44.2)), ((x + 6.4, 44.2), (x + 6.4, 57.2)), ((x - 6.4, 57.2), (x - 6.4, 44.2))):
-        add_handrail(a, (*s, 5.0), (*e, 5.0), YE, 1.1, 2.1)
-    lathe(a, (x, y, 0), [(3.4, 5.0), (4.5, 6.6), (4.6, 10.2), (4.8, 10.4), (4.8, 11.0), (4.3, 11.2), (3.2, 12.4), (1.9, 12.9), (1.9, 13.2)], DK, 32)
-    lathe(a, (x, y, 0), [(4.68, 7.6), (4.68, 8.5)], YE, 32)
-    lathe(a, (x, y, 0), [(4.86, 10.35), (4.86, 10.6)], HOT, 32)                    # the gap under the roof glows
+        add_handrail(a, (*s, 5.0), (*e, 5.0), FR, 1.1, 2.1)
+    lathe(a, (x, y, 0), [(0.0, 5.0), (3.4, 5.0), (4.5, 6.6), (4.6, 10.2), (4.8, 10.4), (4.8, 11.0), (4.2, 11.0), (4.2, 9.6), (0.0, 9.6)], SH, 32, None, False)
+    for z in (7.0, 7.9, 8.8, 9.7):                                                  # cooled panels: pipe on pipe
+        lathe(a, (x, y, 0), [(4.52, z), (4.75, z + 0.12), (4.75, z + 0.42), (4.52, z + 0.54)], ST, 32)
+    lathe(a, (x, y, 0), [(4.18, 9.62), (4.18, 9.8)], ME, 32)                        # the bath
     add_prism(a, (x - 1.2, 43.2, x + 1.2, 46.8), 6.3, (x - 1.2, 43.2, x + 1.2, 46.8), 7.0, DK)
-    add_box(a, (x - 0.5, 42.0, 7.0), (x + 0.5, 46.8, 7.15), HOT)                   # tap
-    m = (x + 5.4, y + 3.2)                                                         # mast of the electrodes
-    add_box(a, (m[0] - 0.7, m[1] - 0.7, 5.0), (m[0] + 0.7, m[1] + 0.7, 22.5), YE)
+    add_box(a, (x - 0.5, 42.0, 7.0), (x + 0.5, 46.8, 7.15), ME)                     # tap
+    m = (x + 5.4, y + 3.2)                                                          # mast: the lid turns round it
+    add_cyl(a, (*m, 5.0), (*m, 11.4), 1.05, GR, 20)
+    b = M("lid", *m, 0)
+    if b:
+        o = (-5.4, -3.2, 0)
+        lathe(b, o, [(0.0, 11.05), (4.75, 11.05), (4.75, 11.35), (3.4, 12.5), (2.0, 13.0), (2.0, 13.3), (0.0, 13.3)], ST, 32, None, False)
+        for k in range(16):                                                         # ribs of the cooled roof
+            t = math.pi * k / 8
+            d = Vector((math.cos(t), math.sin(t), 0))
+            add_beam(b, Vector(o) + d * 4.6 + Vector((0, 0, 11.45)), Vector(o) + d * 2.1 + Vector((0, 0, 13.05)), 0.3, 0.3, ST)
+        lathe(b, o, [(4.8, 10.98), (4.8, 11.1)], HOT, 32)
+        lathe(b, o, [(1.9, 13.3), (1.9, 13.42)], HOT, 24)
+        add_box(b, (-0.7, -0.7, 11.4), (0.7, 0.7, 22.0), YE)
+        add_beam(b, (0, 0, 14.4), (-3.2, -1.9, 14.4), 0.7, 0.8, YE)                 # arm that carries the lid
+        for q in (0.35, 0.62):
+            add_cyl(b, (-5.4 * q, -3.2 * q, 14.2), (-5.4 * q, -3.2 * q, 12.6), 0.09, BK, 6)
+        pipe(b, [(-7.8, -3.8, 12.0), (-7.8, -3.8, 15.6), (-9.3, -3.8, 15.6)], 0.95, ST, 14, 1.4)      # fourth hole: water-cooled elbow
     for k in range(3):
-        t = 2 * math.pi * k / 3 + 0.4
-        q = Vector((x + 1.1 * math.cos(t), y + 1.1 * math.sin(t), 0))
-        z = 19.2 + 0.7 * k
-        add_cyl(a, q + Vector((0, 0, 11.8)), q + Vector((0, 0, z + 2.4)), 0.36, BK, 14)
-        add_beam(a, Vector((m[0], m[1], z)), q + Vector((0, 0, z)), 0.45, 0.6, ST)
-        add_cyl(a, q + Vector((0, 0, z - 0.5)), q + Vector((0, 0, z + 0.5)), 0.62, GR, 14)
-        pipe(a, [(m[0] + 0.3, m[1] + 0.9, z), (m[0] + 0.3, 57.4, z - 2.4), (x + 1 + k, 58.0, 12.2)], 0.16, BK, 8)
-    # transformer house behind it, its radiators to the side
-    add_box(a, (x - 3.6, 57.2, 0.2), (x + 7.0, 60.6, 13.0), GW)
+        if b:
+            t = 2 * math.pi * k / 3 + 0.4
+            q = Vector((-5.4 + 1.1 * math.cos(t), -3.2 + 1.1 * math.sin(t), 0))
+            z = 18.4 + 0.75 * k
+            for z0, z1, w in ((11.2, 15.8, HOT), (15.8, z + 2.4, BK)):         # white hot at the lower end
+                add_cyl(b, q + Vector((0, 0, z0)), q + Vector((0, 0, z1)), 0.42, w, 16)
+            add_beam(b, Vector((0, 0, z)), q + Vector((0, 0, z)), 0.42, 0.55, YE)
+            add_cyl(b, q + Vector((0, 0, z - 0.5)), q + Vector((0, 0, z + 0.5)), 0.66, ST, 14)
+            for o in (-0.16, 0.16):                                                 # copper on the arm
+                add_beam(b, Vector((0, o, z + 0.36)), q + Vector((0, o, z + 0.36)), 0.12, 0.12, YE)
+        z = 18.4 + 0.75 * k
+        pipe(a, [(m[0] + 0.5 - k * 0.5, m[1] + 0.9, z - 0.4), (m[0] + 0.4 - k * 0.5, m[1] + 2.0, z - 3.4), (m[0] - 0.4 - k, 57.0, z - 3.2), (m[0] - 1.0 - k, 58.0, 13.2)], 0.17, CB, 8)
+    # transformer house behind it, cabinets and a cream tank at its side
+    add_box(a, (x - 3.6, 57.2, 0.2), (x + 7.0, 60.6, 3.4), OB)
+    add_box(a, (x - 3.6, 57.22, 3.4), (x + 7.0, 60.6, 13.0), GW)
     add_box(a, (x - 3.9, 56.9, 13.0), (x + 7.3, 60.9, 13.4), RO)
-    add_box(a, (x - 2.6, 57.1, 1.0), (x + 1.0, 57.25, 4.8), HZ)
-    # fourth hole: water-cooled elbow, duct into the collecting main
-    pipe(a, [(x - 2.4, y - 0.6, 12.0), (x - 2.4, y - 0.6, 15.6), (x - 5.2, y - 0.6, 15.6), (x - 5.2, 44.0, 24.0), (x - 5.2, 41.6, 32.6)], 0.95, ST, 14, 4)
-    lathe(a, (x - 5.2, y - 0.6, 0), [(1.1, 14.4), (1.1, 15.2)], YE, 16)
+    windows_y(a, x - 2.4, x + 5.8, 60.62, 9.4, 11.4, 1.7)
+    for k in range(4):
+        add_box(a, (x + 7.2, 47.0 + k * 1.5, 0.2), (x + 8.6, 48.3 + k * 1.5, 3.4), RD)
+        add_box(a, (x + 8.6, 47.2 + k * 1.5, 0.8), (x + 8.66, 48.1 + k * 1.5, 3.0), DK)
+    lathe(a, (0, 0, 0), [(0.3, -0.2), (1.1, 0.3), (1.1, 4.0), (0.3, 4.5)], CM, 20, T(x + 8.0, 53.4, 1.9) @ R("X", -90))
+    # from the elbow of the lid into the collecting main
+    pipe(a, [(x - 4.0, y - 0.6, 15.6), (x - 5.2, y - 0.6, 15.6), (x - 5.2, 44.0, 24.0), (x - 5.2, 41.6, 32.6)], 0.95, ST, 14, 4)
+    lathe(a, (0, 0, 0), [(1.12, 0), (1.12, 0.4)], DK, 16, T(x - 4.3, y - 0.6, 15.6) @ R("Y", 90))
     # chute from the feed gallery
     add_prism(a, (x - 5.6, 59.0, x - 3.0, 61.4), 11.6, (x - 6.0, 58.4, x - 2.6, 61.8), 14.2, GR)
-    add_beam(a, (x - 4.3, 60.0, 12.0), (x - 2.0, 53.0, 12.8), 1.5, 1.2, GR)
-    # four columns and a crane girder over the vessel
+    # brown portal with a crane: basket of scrap
     for q in (-6.2, 9.2):
         for w in (45.0, 57.0):
-            add_box(a, (x + q - 0.35, w - 0.35, 0.2), (x + q + 0.35, w + 0.35, 25.6), YE)
-        add_box(a, (x + q - 0.4, 44.0, 24.6), (x + q + 0.4, 58.0, 25.6), YE)
-    for w in (49.4, 51.6):
-        add_box(a, (x - 6.4, w - 0.35, 25.6), (x + 9.4, w + 0.35, 26.8), YE)
-    add_box(a, (x - 1.7, 48.9, 26.8), (x + 1.7, 52.1, 28.0), GR)
+            add_box(a, (x + q - 0.85, w - 0.85, 0.2), (x + q + 0.85, w + 0.85, 2.4), DK)
+            for u in (-0.42, 0.42):
+                add_box(a, (x + q + u - 0.1, w - 0.45, 2.4), (x + q + u + 0.1, w + 0.45, 24.4), BR)
+            add_box(a, (x + q - 0.42, w - 0.1, 2.4), (x + q + 0.42, w + 0.1, 24.4), BR)
+            for z in (9.0, 16.5):
+                add_box(a, (x + q - 0.62, w - 0.6, z), (x + q + 0.62, w + 0.6, z + 0.35), BR)
+        for lo, hi, w in ((24.4, 24.7, 0.6), (24.7, 25.7, 0.16), (25.7, 26.0, 0.6)):
+            add_box(a, (x + q - w, 43.8, lo), (x + q + w, 58.2, hi), BR)
+        for w in (43.7, 57.6):
+            add_box(a, (x + q - 0.65, w, 24.35), (x + q + 0.65, w + 0.7, 26.05), HZ)
+    b = bmesh.new()                                                                # the crane and its basket wait at the feed side
+    bridge(b, 7.7, 26.1, 1.0, 0.75)
+    bmesh.ops.translate(b, verts=b.verts[:], vec=(x + 1.5, 47.0, 0))
+    me = bpy.data.meshes.new("arc crane")
+    b.to_mesh(me)
+    b.free()
+    a.from_mesh(me)
+    o = Vector((x - 1.0, 47.0, 18.4))
+    for q in (-0.3, 0.3):
+        add_cyl(a, o + Vector((q, 0, 4.9)), o + Vector((q, 0, 7.9)), 0.06, BK, 6)
+    add_box(a, o + Vector((-1.6, -0.2, 4.5)), o + Vector((1.6, 0.2, 5.0)), YE)
+    for q in (-1.5, 1.5):
+        add_box(a, o + Vector((q - 0.1, -0.15, 2.6)), o + Vector((q + 0.1, 0.15, 4.6)), DK)
+    lathe(a, o, [(0.0, 0.0), (1.1, 0.1), (1.5, 0.8), (1.5, 3.2), (1.62, 3.2), (1.62, 3.5), (1.35, 3.5), (1.3, 3.0), (0.0, 3.5)], BR, 22, None, False)
 
 
 def build_power():
@@ -933,30 +1181,66 @@ def build_power():
     add_box(p, (x0 + 30, 96.0, 0.2), (x0 + 39, 99.6, 4.6), GW)
     add_box(p, (x0 + 29.7, 95.7, 4.6), (x0 + 39.3, 99.9, 5.0), RO)
     for k in range(3):                                                             # bus bars under the feed gallery to the furnaces
-        pipe(p, [(x0 + 2 + k * 0.8, 84.0, 7.4), (x0 + 2 + k * 0.8, 79.4 - k * 0.6, 7.4), (x0 + 2 + k * 0.8, 79.4 - k * 0.6, 9.6)], 0.16, YE, 8)
-        pipe(p, [(41, 79.4 - k * 0.6, 9.6), (199, 79.4 - k * 0.6, 9.6)], 0.16, YE, 8)
+        pipe(p, [(x0 + 2 + k * 0.8, 84.0, 7.4), (x0 + 2 + k * 0.8, 79.4 - k * 0.6, 7.4), (x0 + 2 + k * 0.8, 79.4 - k * 0.6, 9.6)], 0.16, CB, 8)
+        pipe(p, [(41, 79.4 - k * 0.6, 9.6), (199, 79.4 - k * 0.6, 9.6)], 0.16, CB, 8)
 
 
 def build_crush():
-    """Crushers for the ore: hopper, crusher house, screen, a silo and a belt back to the towers."""
+    """Crushing of the ore: feed house, two drum mills in the open, a trough under them, bucket elevator, a silo and the belt back to the towers."""
     c = G("opt_crush")
     x = CRUSH
-    add_box(c, (x - 8, 84, 0.2), (x + 8, 98, 5.0), CO)
-    add_box(c, (x - 7.6, 84.4, 5.0), (x + 7.6, 97.6, 16.0), GW)
-    windows_y(c, x - 6.4, x + 6.4, 97.65, 11.6, 14.2, 2.0)
-    gable(c, x - 7.6, x + 7.6, 84.4, 97.6, 16.0, 2.8, RO)
-    add_box(c, (x - 2.6, 97.5, 0.2), (x + 2.6, 98.2, 4.4), HZ)
-    add_box(c, (x - 2.1, 97.9, 0.2), (x + 2.1, 98.4, 3.9), DK)
-    gallery(c, (x + 16, 80.6, 8.4), (x + 6.0, 88.0, 13.0), 2.6, 2.4, 0)
-    add_box(c, (x + 14.0, 78.6, 0.2), (x + 18.4, 82.8, 11.6), GR)
+    add_box(c, (x - 8.6, 82.6, 0.2), (x + 11.0, 99.2, 0.7), CO)
+    add_box(c, (x - 7.0, 82.8, 0.7), (x + 7.4, 85.8, 3.6), OB)
+    add_box(c, (x - 6.95, 82.85, 3.6), (x + 7.35, 85.75, 12.2), GW)
+    add_box(c, (x - 7.4, 82.4, 12.2), (x + 7.8, 86.2, 12.6), RO)
+    windows_y(c, x - 5.6, x + 6.0, 85.78, 9.0, 11.2, 1.7)
+    gallery(c, (x + 16, 80.6, 8.4), (x + 6.6, 84.0, 9.2), 2.6, 2.4, 0)
+    add_box(c, (x + 14.0, 78.6, 0.2), (x + 18.4, 82.8, 3.2), OB)
+    add_box(c, (x + 14.02, 78.62, 3.2), (x + 18.38, 82.78, 11.6), GW)
+    add_box(c, (x + 13.7, 78.3, 11.6), (x + 18.7, 83.1, 12.0), RO)
+    for q in (-3.7, 3.7):
+        s = 1 if q > 0 else -1
+        for w in (87.0, 96.2):                                                     # bearings on concrete blocks
+            add_box(c, (x + q - 1.5, w - 0.55, 0.7), (x + q + 1.5, w + 0.55, 2.4), CO)
+            add_prism(c, (x + q - 1.3, w - 0.5, x + q + 1.3, w + 0.5), 2.4, (x + q - 0.8, w - 0.45, x + q + 0.8, w + 0.45), 5.4, BL)
+        for u in (-2.3, 2.3):
+            add_box(c, (x + q + u - 0.35, 86.4, 0.7), (x + q + u + 0.35, 96.8, 1.5), CO)
+        add_beam(c, (x + q, 85.6, 6.6), (x + q, 87.0, 4.9), 1.1, 1.0, GR)            # ore goes in here, crushed ore falls out at the other end
+        add_prism(c, (x + q - 0.6, 96.8, x + q + 0.6, 97.8), 2.6, (x + q - 0.9, 96.6, x + q + 0.9, 97.9), 5.2, GR)
+        add_box(c, (x + q + s * 3.55 - 0.7, 88.6, 0.7), (x + q + s * 3.55 + 0.7, 92.4, 1.6), CO)
+        add_cyl(c, (x + q + s * 3.55, 89.7, 2.35), (x + q + s * 3.55, 92.2, 2.35), 0.72, RD, 18)                       # motor and pinion
+        add_cyl(c, (x + q + s * 3.55, 92.2, 2.35), (x + q + s * 3.55, 92.4, 2.35), 0.5, DK, 14)
+        add_cyl(c, (x + q + s * 3.0, 88.0, 2.35), (x + q + s * 3.0, 88.7, 2.35), 0.5, DK, 12)
+        add_cyl(c, (x + q + s * 3.3, 88.3, 2.35), (x + q + s * 3.5, 89.7, 2.35), 0.2, ST, 8)
+        add_box(c, (x + q + s * 3.55 - 0.45, 90.2, 3.0), (x + q + s * 3.55 + 0.45, 91.4, 3.5), GR)
+        b = M("drum", x + q, 87.6, 4.3)
+        if b:
+            m = R("X", -90)                                                        # its axis lies along Y
+            lathe(b, (0, 0, 0), [(0.7, -0.5), (0.7, 0.0), (2.0, 0.35), (2.5, 0.8), (2.5, 7.2), (2.0, 7.65), (0.7, 8.0), (0.7, 8.5)], BL, 36, m)
+            for z in (2.7, 5.2):
+                lathe(b, (0, 0, 0), [(2.5, z), (2.6, z), (2.6, z + 0.35), (2.5, z + 0.35)], WH, 36, m)
+            lathe(b, (0, 0, 0), [(2.45, 0.6), (2.95, 0.6), (2.95, 1.0), (2.45, 1.0)], RD, 36, m)
+            for t in range(36):                                                    # gear ring
+                add_box(b, (2.9, -0.13, 0.58), (3.16, 0.13, 1.02), DK, m @ R("Z", t * 10))
+            for t in range(12):                                                    # bolts of the liners: they show that it turns
+                for z in (1.6, 2.2, 3.6, 4.4, 5.9, 6.6):
+                    add_box(b, (2.46, -0.12, z - 0.12), (2.62, 0.12, z + 0.12), DK, m @ R("Z", t * 30 + (z * 40) % 30))
+    add_box(c, (x - 5.4, 97.0, 0.7), (x + 9.0, 98.6, 1.2), DK)                      # trough with a belt to the elevator
+    add_box(c, (x - 5.4, 97.2, 1.2), (x + 9.0, 98.4, 1.35), RU)
+    for w in (96.9, 98.55):
+        add_box(c, (x - 5.6, w, 0.7), (x + 9.0, w + 0.15, 1.7), FR)
+    add_box(c, (x + 8.8, 96.4, 0.7), (x + 10.8, 98.8, 3.4), OB)                     # bucket elevator
+    add_box(c, (x + 8.85, 96.45, 3.4), (x + 10.75, 98.75, 19.0), GW)
+    add_box(c, (x + 8.6, 96.2, 19.0), (x + 11.0, 99.0, 20.6), GR)
+    add_cyl(c, (x + 8.0, 97.6, 19.8), (x + 8.6, 97.6, 19.8), 0.5, MO, 14)
+    add_beam(c, (x + 10.4, 96.6, 19.2), (x + 13.4, 93.2, 16.6), 0.9, 0.9, GR)
     lathe(c, (x + 13.6, 92.6, 0), [(0.6, 2.4), (3.0, 5.6), (3.0, 15.0), (2.4, 16.0)], ST, 28)          # crushed ore waits here
     for z in (5.6, 13.6):
-        lathe(c, (x + 13.6, 92.6, 0), [(3.12, z), (3.12, z + 0.8)], YE, 28)
+        lathe(c, (x + 13.6, 92.6, 0), [(3.12, z), (3.12, z + 0.8)], FR, 28)
     lathe(c, (x + 13.6, 92.6, 0), [(3.1, 10.4), (3.1, 12.4)], RU, 28)
     for a in (-2.2, 2.2):
         for q in (-2.2, 2.2):
-            add_box(c, (x + 13.6 + a - 0.25, 92.6 + q - 0.25, 0.2), (x + 13.6 + a + 0.25, 92.6 + q + 0.25, 7.0), YE)
-    gallery(c, (x + 7.0, 94.0, 9.0), (x + 13.2, 92.8, 16.4), 2.0, 2.0, 0)
+            add_box(c, (x + 13.6 + a - 0.25, 92.6 + q - 0.25, 0.2), (x + 13.6 + a + 0.25, 92.6 + q + 0.25, 7.0), FR)
 
 
 def build_heat():
@@ -967,11 +1251,11 @@ def build_heat():
     bx = x - 14
     for a in (-4.4, 4.4):
         for q in (82.0, 90.0, 98.0):
-            add_box(h, (bx + a - 0.35, q - 0.35, 0.2), (bx + a + 0.35, q + 0.35, 24.0), YE)
+            add_box(h, (bx + a - 0.35, q - 0.35, 0.2), (bx + a + 0.35, q + 0.35, 24.0), FR)
         for z in (8.0, 16.0, 23.6):
-            add_box(h, (bx + a - 0.25, 82.0, z), (bx + a + 0.25, 98.0, z + 0.5), YE)
-        add_beam(h, (bx + a, 82.0, 0.5), (bx + a, 90.0, 8.0), 0.3, 0.3, YE)
-        add_beam(h, (bx + a, 98.0, 0.5), (bx + a, 90.0, 8.0), 0.3, 0.3, YE)
+            add_box(h, (bx + a - 0.25, 82.0, z), (bx + a + 0.25, 98.0, z + 0.5), FR)
+        add_beam(h, (bx + a, 82.0, 0.5), (bx + a, 90.0, 8.0), 0.3, 0.3, FR)
+        add_beam(h, (bx + a, 98.0, 0.5), (bx + a, 90.0, 8.0), 0.3, 0.3, FR)
     add_prism(h, (bx - 0.8, 89.2, bx + 0.8, 90.8), 3.0, (bx - 3.8, 83.0, bx + 3.8, 97.0), 8.4, ST)
     add_box(h, (bx - 3.8, 83.0, 8.4), (bx + 3.8, 97.0, 21.4), ST)
     for k in range(8):
@@ -979,18 +1263,18 @@ def build_heat():
         add_box(h, (bx - 4.0, q - 0.15, 8.4), (bx + 4.0, q + 0.15, 21.6), GR)
     add_cyl(h, (bx, 82.6, 25.6), (bx, 97.4, 25.6), 1.4, WH, 24)
     for q in (84.6, 90.0, 95.4):
-        add_cyl(h, (bx, q - 0.3, 25.6), (bx, q + 0.3, 25.6), 1.5, YE, 24)
+        add_cyl(h, (bx, q - 0.3, 25.6), (bx, q + 0.3, 25.6), 1.5, FR, 24)
     deck(h, bx - 4.8, 81.6, bx + 4.8, 98.4, 24.2)
     pipe(h, [(bx - 2.2, 55.6, 33.7), (bx - 2.2, 55.6, 45.0), (bx - 2.2, 86.0, 45.0), (bx - 2.2, 86.0, 21.4)], 1.5, ST, 18, 7)
     pipe(h, [(bx + 2.2, 94.0, 21.4), (bx + 2.2, 94.0, 41.0), (bx + 2.2, 55.6, 41.0), (bx + 2.2, 55.6, 33.7)], 1.3, ST, 18, 7)
     for q in (78.8,):
         for s in (-3.6, 3.6):
-            add_box(h, (bx + s - 0.35, q - 0.35, 0.2), (bx + s + 0.35, q + 0.35, 43.0), YE)
-        add_box(h, (bx - 4.0, q - 0.4, 38.6), (bx + 4.0, q + 0.4, 39.4), YE)
-        add_box(h, (bx - 4.0, q - 0.4, 42.6), (bx + 4.0, q + 0.4, 43.4), YE)
+            add_box(h, (bx + s - 0.35, q - 0.35, 0.2), (bx + s + 0.35, q + 0.35, 43.0), FR)
+        add_box(h, (bx - 4.0, q - 0.4, 38.6), (bx + 4.0, q + 0.4, 39.4), FR)
+        add_box(h, (bx - 4.0, q - 0.4, 42.6), (bx + 4.0, q + 0.4, 43.4), FR)
     # turbine hall
     x0, x1 = x - 6.5, x + 17.5
-    add_box(h, (x0, 83.0, 0.2), (x1, 98.0, 2.4), CO)
+    add_box(h, (x0, 83.0, 0.2), (x1, 98.0, 2.4), OB)
     add_box(h, (x0 + 0.2, 83.2, 2.4), (x1 - 0.2, 97.8, 12.0), WA)
     add_box(h, (x0, 83.0, 10.6), (x1, 98.0, 12.0), GR)
     windows_y(h, x0 + 1.6, x1 - 1.6, 97.9, 4.6, 9.4, 2.0)
@@ -1005,7 +1289,7 @@ def build_electrode():
     e = G("opt_electrode")
     x = ELECTRODE
     x0, x1 = x - 8.0, x + 17.0
-    add_box(e, (x0, 82.0, 0.2), (x1 - 3.0, 94.0, 2.0), CO)
+    add_box(e, (x0, 82.0, 0.2), (x1 - 3.0, 94.0, 2.0), OB)
     add_box(e, (x0 + 0.2, 82.2, 2.0), (x1 - 3.2, 93.8, 11.0), WA)
     add_box(e, (x0, 82.0, 9.8), (x1 - 3.0, 94.0, 11.0), GR)
     windows_y(e, x0 + 1.4, x1 - 5.0, 93.9, 5.0, 8.8, 2.0)
@@ -1019,21 +1303,21 @@ def build_electrode():
             lathe(e, (*c, 0), [(1.7, z), (2.7, z), (2.7, z + 0.2), (1.7, z + 0.2)], ST, 24)
             for j in range(10):
                 p, q = (Vector((c[0] + 2.6 * math.cos(math.pi * n / 5), c[1] + 2.6 * math.sin(math.pi * n / 5), z + 0.2)) for n in (j, j + 1))
-                add_handrail(e, p, q, YE, 1.1, 3)
+                add_handrail(e, p, q, FR, 1.1, 3)
         lathe(e, (*c, 0), [(1.8, 22.6), (1.8, 23.4)], GR, 24)
-        pipe(e, [(c[0], c[1], 26.6), (c[0] + 5.6, c[1], 26.6), (c[0] + 5.6, c[1], 12.0)], 0.4, YE, 10)
-    pipe(e, [(214.6, 66.7, 31.0), (214.6, 79.2, 31.0), (x0 - 4.0, 79.2, 31.0), (x0 - 4.0, 79.2, 3.0), (x0 - 4.0, 83.0, 3.0)], 0.7, YE, 12, 8)         # carbon dioxide from the scrubber
+        pipe(e, [(c[0], c[1], 26.6), (c[0] + 5.6, c[1], 26.6), (c[0] + 5.6, c[1], 12.0)], 0.4, FR, 10)
+    pipe(e, [(214.6, 66.7, 31.0), (214.6, 79.2, 31.0), (x0 - 4.0, 79.2, 31.0), (x0 - 4.0, 79.2, 3.0), (x0 - 4.0, 83.0, 3.0)], 0.7, FR, 12, 8)         # carbon dioxide from the scrubber
     for q in (178.0, 200.5):
-        add_box(e, (q - 0.3, 78.9, 0.2), (q + 0.3, 79.5, 30.4), YE)
+        add_box(e, (q - 0.3, 78.9, 0.2), (q + 0.3, 79.5, 30.4), FR)
     for a in range(3):                                                             # rods in racks
         for z in range(3):
             for k in range(3):
                 add_cyl(e, (x0 + 1 + a * 5.6, 96.2 + k * 0.95, 0.9 + z * 0.9), (x0 + 5.6 + a * 5.6, 96.2 + k * 0.95, 0.9 + z * 0.9), 0.4, BK, 12)
         for q in (1.8, 4.6):
-            add_box(e, (x0 + a * 5.6 + q, 95.4, 0.2), (x0 + a * 5.6 + q + 0.25, 98.9, 3.6), YE)
+            add_box(e, (x0 + a * 5.6 + q, 95.4, 0.2), (x0 + a * 5.6 + q + 0.25, 98.9, 3.6), FR)
     add_box(e, (GRAPHITE - 1.0, 92.0, 0.7), (GRAPHITE + 1.0, 102.0, 1.0), DK)      # belt to the port
     for a in (-1.1, 0.95):
-        add_box(e, (GRAPHITE + a, 92.0, 0.5), (GRAPHITE + a + 0.15, 102.0, 1.35), YE)
+        add_box(e, (GRAPHITE + a, 92.0, 0.5), (GRAPHITE + a + 0.15, 102.0, 1.35), FR)
 
 
 def build_cooling():
@@ -1049,11 +1333,11 @@ def build_cooling():
             add_beam(c, (x + 9.8 * math.cos(t0), y + 9.8 * math.sin(t0), 0.9), (x + r(4.6) * math.cos(t1), y + r(4.6) * math.sin(t1), 4.6), 0.34, 0.34, CO)
     zs = [4.4, 8, 12, 16, 20, 24, 28, 31, 34]
     lathe(c, (x, y, 0), [(r(z), z) for z in zs] + [(r(34) - 0.4, 34)] + [(r(z) - 0.4, z) for z in reversed(zs)], CO, 48, None, False)
-    lathe(c, (x, y, 0), [(r(33.0) + 0.1, 32.6), (r(33.6) + 0.35, 33.0), (r(34) + 0.35, 34.05), (r(34) - 0.5, 34.05), (r(33.0) - 0.45, 32.8)], YE, 48, None, False)
+    lathe(c, (x, y, 0), [(r(33.0) + 0.1, 32.6), (r(33.6) + 0.35, 33.0), (r(34) + 0.35, 34.05), (r(34) - 0.5, 34.05), (r(33.0) - 0.45, 32.8)], FR, 48, None, False)
     lathe(c, (x, y, 0), [(r(7.0) - 0.45, 6.6), (0.0, 6.7)], DK, 40)                 # fill
     for z in (13.0, 25.0):
         lathe(c, (x, y, 0), [(r(z) + 0.02, z), (r(z) + 0.14, z + 0.1), (r(z + 0.5) + 0.02, z + 0.5)], ST, 48, None, False)
-    pipe(c, [(x + 9.0, y - 7.6, 1.2), (x + 11.6, y - 7.6, 1.2), (x + 11.6, 78.7, 1.2), (x + 11.6, 78.7, 2.6), (222.0, 78.7, 2.6), (222.0, 77.0, 2.6)], 0.5, GR, 12, 6)     # over the belt with sulfur
+    pipe(c, [(x + 9.0, y - 7.6, 1.2), (x + 11.6, y - 7.6, 1.2), (x + 11.6, 78.7, 1.2), (x + 11.6, 78.7, 2.6), (222.0, 78.7, 2.6), (222.0, 77.0, 2.6)], 0.5, WB, 12, 6)     # over the belt with sulfur
     pipe(c, [(223.4, 77.0, 3.9), (223.4, 79.9, 3.9), (x + 12.8, 79.9, 3.9), (x + 12.8, y - 3.0, 3.9), (x + 6.4, y - 3.0, 5.6)], 0.5, RD, 12, 6)
     for q in (205.0, 211.0, 216.6, 221.0):
         add_box(c, (q - 0.2, 78.4, 0.2), (q + 0.2, 80.3, 2.1), ST)
@@ -1064,9 +1348,9 @@ def build_server():
     """Automation: a block with server racks behind glass, coolers and an aerial on its roof."""
     s = G("opt_server")
     x0, x1, y0, y1 = SERVER - 5.6, SERVER + 6.4, 83.0, 100.0
-    add_box(s, (x0, y0, 0.2), (x1, y1, 1.0), CO)
+    add_box(s, (x0, y0, 0.2), (x1, y1, 1.0), OB)
     add_box(s, (x0 + 0.2, y0 + 0.2, 1.0), (x1 - 0.2, y1 - 0.2, 11.0), GW)
-    add_box(s, (x0, y0, 5.6), (x1, y1, 6.2), YE)
+    add_box(s, (x0, y0, 5.6), (x1, y1, 6.2), FR)
     windows_y(s, x0 + 1.0, x1 - 1.0, y1 - 0.15, 1.8, 4.9, 1.5)
     windows_y(s, x0 + 1.0, x1 - 1.0, y1 - 0.15, 7.0, 10.1, 1.5)
     windows_x(s, x0 + 0.15, y0 + 1.5, y1 - 1.5, 7.0, 10.1, 1.5)
@@ -1076,23 +1360,78 @@ def build_server():
         add_box(s, (x0 + 1.2, q, 11.9), (x0 + 7.0, q + 3.4, 13.9), WH)
         for a in (2.7, 5.5):
             lathe(s, (x0 + a, q + 1.7, 13.9), [(1.15, 0), (1.15, 0.5)], DK, 20)
-    lattice(s, (x1 - 2.4, y1 - 2.4, 11.5), (x1 - 2.39, y1 - 2.4, 11.51), 11.0, 0.9, YE, 3.0, 0.1)
-    add_box(s, (x1 - 2.7, y1 - 2.7, 11.5), (x1 - 2.1, y1 - 2.1, 24.0), YE)
+    lattice(s, (x1 - 2.4, y1 - 2.4, 11.5), (x1 - 2.39, y1 - 2.4, 11.51), 11.0, 0.9, FR, 3.0, 0.1)
+    add_box(s, (x1 - 2.7, y1 - 2.7, 11.5), (x1 - 2.1, y1 - 2.1, 24.0), FR)
     for z in (17.0, 21.0):
         lathe(s, (0, 0, 0), [(0.2, 0), (1.1, 0.3), (1.4, 0.7)], WH, 20, T(x1 - 2.4, y1 - 1.9, z) @ R("X", -80))
-    pipe(s, [(x0 + 2, y0, 8.6), (x0 + 2, 79.2, 8.6), (x0 + 2, 79.2, 18.0)], 0.3, YE, 10)
+    pipe(s, [(x0 + 2, y0, 8.6), (x0 + 2, 79.2, 8.6), (x0 + 2, 79.2, 18.0)], 0.3, FR, 10)
+
+
+def build_ramp(b):
+    """Way down to a floor under the mill: a trench between walls, a gatehouse over its lower end, a lit tunnel behind that ends in the dark."""
+    x0, x1, y0, y1, z1 = RAMP
+    c, end = (x0 + x1) / 2, 64.4
+    line = [(102.0, 0.2), (y0, 0.2), (y1, z1), (end, z1)]
+    v = [[b.verts.new((x, y, z - d)) for y, z in line for d in (0.0, 0.45)] for x in (x0 - 0.1, x1 + 0.1)]
+    for k in range(3):
+        a, q = v
+        for idx in ((a[2 * k], q[2 * k], q[2 * k + 2], a[2 * k + 2]), (a[2 * k + 1], q[2 * k + 1], q[2 * k + 3], a[2 * k + 3]), (a[2 * k], a[2 * k + 1], a[2 * k + 3], a[2 * k + 2]), (q[2 * k], q[2 * k + 1], q[2 * k + 3], q[2 * k + 2])):
+            b.faces.new(idx).material_index = CO
+    b.faces.new((v[0][0], v[0][1], v[1][1], v[1][0])).material_index = CO
+    b.faces.new((v[0][6], v[0][7], v[1][7], v[1][6])).material_index = CO
+    fall = lambda y: 0.2 + max(0.0, min(1.0, (y0 - y) / (y0 - y1))) * (z1 - 0.2)
+    for s, x in ((-1, x0), (1, x1)):                                                # walls of the trench, a curb and a handrail
+        lo, hi = min(x, x + s * 0.6), max(x, x + s * 0.6)
+        add_box(b, (lo, end, z1 - 0.5), (hi, 80.0, -0.5), CO)
+        add_box(b, (lo, 80.0, z1 - 0.5), (hi, 102.0, 0.2), CO)
+        add_box(b, (lo - 0.05, 84.0, 0.2), (hi + 0.05, 101.6, 0.75), CO)
+        add_box(b, (lo - 0.1, 98.6, 0.2), (hi + 0.1, 101.7, 1.2), HZ)
+        add_handrail(b, (x + s * 0.3, 84.2, 0.75), (x + s * 0.3, 98.5, 0.75), YE, 1.1, 2.0)
+        for y in (97.0, 92.0, 87.0):                                                # wall lamps down the trench
+            add_box(b, (min(x, x - s * 0.18), y - 0.5, fall(y) + 3.0), (max(x, x - s * 0.18), y + 0.5, fall(y) + 3.3), LA)
+        for y in (81.0, 76.5, 72.0):
+            add_box(b, (min(x, x - s * 0.18), y - 0.8, z1 + 3.4), (max(x, x - s * 0.18), y + 0.8, z1 + 3.7), LA)
+        k = s * 0.12
+        add_beam(b, (x - k * 4, y0, 0.2 + 0.03), (x - k * 4, y1, z1 + 0.03), 0.18, 0.04, YE)
+    n = 8
+    for i in range(n):                                                              # line between the lanes
+        y = y0 - 0.8 - i * (y0 - y1) / n
+        add_beam(b, (c, y, fall(y) + 0.03), (c, y - 1.3, fall(y - 1.3) + 0.03), 0.2, 0.04, WH)
+    for y in (78.0, 74.0, 70.0):                                                    # ribs of the tunnel
+        for x in (x0 + 0.25, x1 - 0.25):
+            add_box(b, (x - 0.25, y - 0.3, z1), (x + 0.25, y + 0.3, -0.5), FR)
+        add_box(b, (x0, y - 0.3, -1.1), (x1, y + 0.3, -0.5), FR)
+    add_box(b, (x0 - 0.1, end - 0.3, z1), (x1 + 0.1, end, -0.5), BK)
+    add_box(b, (x0 - 0.1, end, -0.6), (x1 + 0.1, 80.0, -0.45), DK)
+    # gatehouse
+    add_box(b, (x0 - 0.8, 78.4, 0.2), (x1 + 0.8, 84.0, 1.5), OB)
+    add_box(b, (x0 - 0.75, 78.45, 1.5), (x1 + 0.75, 83.95, 4.4), GW)
+    add_box(b, (x0 - 1.2, 78.0, 4.4), (x1 + 1.2, 84.6, 4.75), RO)
+    add_box(b, (x0, 83.6, -0.35), (x1, 84.12, 0.75), HZ)
+    windows_y(b, x0 + 1.2, x1 - 1.2, 84.0, 2.2, 3.8, 1.5)
+    for x in (x0 + 1.0, c, x1 - 1.0):
+        add_box(b, (x - 0.35, 84.1, 0.95), (x + 0.35, 84.4, 1.3), LA)
+    # booth and barrier at the top
+    add_box(b, (x1 + 1.4, 96.4, 0.2), (x1 + 4.0, 99.6, 3.2), GR)
+    windows_x(b, x1 + 1.38, 96.8, 99.2, 1.5, 2.8, 0.8)
+    windows_y(b, x1 + 1.7, x1 + 3.7, 99.62, 1.5, 2.8, 0.9)
+    add_box(b, (x1 + 1.1, 96.1, 3.2), (x1 + 4.3, 99.9, 3.45), RO)
+    add_box(b, (x1 + 0.75, 99.0, 0.2), (x1 + 1.25, 99.5, 1.5), YE)
+    for i in range(5):                                                              # raised arm, red and white
+        add_beam(b, (x1 + 0.6 - i * 0.62, 99.25, 1.4 + i * 1.1), (x1 + 0.6 - (i + 1) * 0.62, 99.25, 1.4 + (i + 1) * 1.1), 0.16, 0.16, WH if i % 2 else RD)
 
 
 def build_yard():
     """What the back edge needs: ports for water and sulfur move with it."""
     b = G("yard")
-    if GAME:
-        add_box(b, (0, 78, -0.5), (W, 102, 0.2), CO)
+    for lo, hi in (((0, 78), (RAMP[0], 102)), ((RAMP[1], 78), (W, 102)), ((RAMP[0], 78), (RAMP[1], 80))):
+        add_box(b, (*lo, -0.5), (*hi, 0.2), CO)
+    build_ramp(b)
     for x0, x1 in LOTS:                                                            # a lot for every system: gravel in a yellow frame until something stands there
         add_box(b, (x0, 80.6, 0.2), (x1, 100.9, 0.26), GV)
         for lo, hi in (((x0 - 0.3, 80.3), (x1 + 0.3, 80.6)), ((x0 - 0.3, 100.9), (x1 + 0.3, 101.2)), ((x0 - 0.3, 80.6), (x0, 100.9)), ((x1, 80.6), (x1 + 0.3, 100.9))):
             add_box(b, (*lo, 0.2), (*hi, 0.29), YE)
-    pipe(b, [(WATER, 77.6, 1.0), (WATER, 102.0, 1.0)], 0.55, GR, 14, 6)
+    pipe(b, [(WATER, 77.6, 1.0), (WATER, 102.0, 1.0)], 0.55, WB, 14, 6)
     add_cyl(b, (WATER, 101.4, 1.0), (WATER, 101.8, 1.0), 0.85, ST, 14)
     q = 81.0
     while q < 102:
@@ -1171,11 +1510,11 @@ def build_train(head, steel=True):
         add_box(t, (b, y - 0.15, z + 1.05), (b + 1.0, y + 0.15, z + 1.3), DK)
 
 
-HEAD = {"yard": 226.0, "yard_top": 226.0, "yard_arc": 226.0, "yard_west": 226.0, "front": 226.0, "gate": 252.0, "cut": 226.0, "back": 226.0, "plan": 226.0, "game": 226.0, "module": 74.0, "clean": 226.0, "clean_back": 226.0, "evening": 257.0, "icon": 226.0}
+HEAD = {"yard": 226.0, "bays": 226.0, "cast": 226.0, "cast_low": 226.0, "ramp": 226.0, "melt": 226.0, "arcs": 226.0, "mills": 226.0, "yard_top": 226.0, "yard_arc": 226.0, "yard_west": 226.0, "front": 226.0, "gate": 252.0, "cut": 226.0, "back": 226.0, "plan": 226.0, "game": 226.0, "module": 74.0, "clean": 226.0, "clean_back": 226.0, "evening": 257.0, "icon": 226.0}
 VIEWS = {   # camera, target, lens, hidden groups
     "front": ((338, -160, 118), (124, 34, 21), 41, ()),
     "gate": ((236, -21, 8.5), (176, 14, 12.0), 27, ()),
-    "cut": ((160, -96, 84), (93, 23, 6), 40, ("line_roof", "rail_roof", "prod_roof", "dock_roof", "tower_top")),
+    "cut": ((160, -96, 84), (93, 23, 6), 40, ("rail_roof", "prod_roof", "dock_roof", "tower_top")),
     "back": ((-92, 240, 118), (116, 50, 27), 40, ()),
     "module": ((-76, 27, 27), (50, 40.5, 19.5), 43, ()),
     "evening": ((292, -37, 9), (203, 24, 33.0), 26, ()),
@@ -1186,18 +1525,73 @@ VIEWS = {   # camera, target, lens, hidden groups
     "yard_arc": ((62, 150, 62), (98, 62, 12), 38, ("train", "opt_power", "opt_heat", "opt_crush")),
     "yard_west": ((262, 214, 104), (176, 78, 12), 42, ("train",)),
     "icon": ((390, -230, 225), (119, 30, 19), 49, ("train",)),
+    "bays": ((84, 150, 70), (99, 47, 11), 37, ("train", "blast", "arc", "opt_power", "opt_heat", "opt_crush")),
+    "melt": ((17, 26, 31), (51, 46.5, 9.5), 27, ("train", "blast", "arc", "raw", "tower", "tower_frame", "tower_top", "lift", "rail_roof")),
+    "arcs": ((66, 124, 47), (100, 62, 12), 37, ("train", "opt_power", "opt_heat", "opt_crush")),
+    "ramp": ((1, 131, 24), (10.5, 84, -1.5), 38, ("train",)),
+    "cast": ((95.0, 37.5, 47), (110.5, 35.6, 3.0), 50, ("train", "blast", "arc", "opt_power", "opt_heat", "opt_crush")),
+    "cast_low": ((101.2, 25.6, 12.5), (111.0, 37.0, 4.6), 21, ("train", "blast", "arc", "opt_power", "opt_heat", "opt_crush")),
+    "mills": ((4, 128, 27), (34, 90, 6), 40, ("train",)),
     "game": ((96, -140, 175), (96, 28, 6), 45, ()),
 }
 
 
-BEHIND = ("line_wall", "line_roof", "furnace", "blast", "arc", "inside", "raw", "prod", "prod_roof", "prod_in", "control", "chimney")
+BEHIND = ("furnace", "blast", "arc", "inside", "raw", "prod", "prod_roof", "prod_in", "control", "chimney")
+
+
+CYCLE = 40.0                                                       # seconds of one melt in the pictures; every line is at another point of it
+FLAT = Matrix.Scale(0.0, 4)
+WITH = {"arc": ("lid",), "opt_crush": ("drum",)}                    # moving parts that come with a group; the rest is always there
+
+
+def ease(u, a, b):
+    k = max(0.0, min(1.0, (u - a) / (b - a)))
+    return k * k * (3 - 2 * k)
+
+
+def pose(kind, i, t):                                               # mod/MillPoses.cs does the same in the game
+    """Where part i of a kind is at t seconds, relative to its place."""
+    u = (t / CYCLE + i * 0.375) % 1.0
+    v = u if u >= 0.3 else u + 1.0                                 # a melt: blowing until 0.42, tapping until 0.62, the ladle goes to the caster and comes back
+    up, over = ease(v, 0.64, 0.71) - ease(v, 0.98, 1.05), ease(v, 0.71, 0.77) - ease(v, 0.92, 0.98)
+    y, z = 31.8 + (TUND - 31.8) * over, 1.2 + 12.0 * up
+    if kind == "crane":
+        return T(0, y, 0)
+    if kind == "ladle":
+        return T(0, y, z)
+    if kind == "rope":
+        return T(0, y, z + 6.2) @ Matrix.Scale(21.9 - z - 6.2, 4, (0, 0, 1))
+    if kind == "converter":
+        return R("X", 100 * (ease(v, 0.44, 0.52) - ease(v, 0.60, 0.68)))
+    if kind == "steel":
+        return T(0, 0, 0) if 0.51 < v < 0.605 else FLAT
+    if kind == "pour":
+        return T(0, 0, 0) if 0.78 < v < 0.91 else FLAT
+    if kind == "slab":
+        return T(t / 15 % 1.0 * SLABS, 0, 0)
+    if kind == "drum":
+        return R("Y", t * 72 * (1 if i else -1))
+    if kind == "lid":                                                              # arc furnace: melts until 0.57, then lid and electrodes go up and swing away
+        return T(0, 0, 1.2 * (ease(v, 0.57, 0.62) - ease(v, 0.98, 1.04))) @ R("Z", 48 * (ease(v, 0.62, 0.70) - ease(v, 0.90, 0.98)))
+    raise KeyError(kind)
 
 
 def set_back():
     """Everything behind the towers was drawn right behind the station."""
+    for kind, (_, places) in MOVE.items():
+        if kind not in ("slab", "drum"):
+            for p in places:
+                p.y += TOWERS
     for name in BEHIND:
         if name in BMS:
             bmesh.ops.translate(BMS[name], verts=BMS[name].verts[:], vec=(EAST if name.startswith("prod") or name == "control" else 0, TOWERS, 0))
+
+
+def move(t):
+    for o in bpy.data.objects:
+        if "kind" in o:
+            o.matrix_world = Matrix.Translation(Vector(o["at"])) @ pose(o["kind"], o["i"], t)
+            o.hide_render = o["kind"] in ("steel", "pour") and abs(o.matrix_world.to_3x3().determinant()) < 1e-6
 
 
 def finish(view):
@@ -1209,6 +1603,16 @@ def finish(view):
         if name not in ("ground", "train", "site"):
             b = o.modifiers.new("Bevel", "BEVEL")
             b.width, b.segments, b.limit_method, b.angle_limit = 0.05, 1, "ANGLE", math.radians(60)
+    for kind, (bm, places) in MOVE.items():
+        if view in ("module", "melt") and kind == "slab" or any(kind in kinds and (g not in BMS or g in VIEWS[view][3] or g == ("blast" if YARD else "arc")) for g, kinds in WITH.items()):
+            continue
+        first = obj_from_bm(bm, "move " + kind, col, MATS)
+        for i, p in enumerate(places):
+            o = first if i == 0 else bpy.data.objects.new("move " + kind, first.data)
+            if i:
+                col.objects.link(o)
+            o["kind"], o["i"], o["at"] = kind, i, tuple(p)
+    move(float(sys.argv[sys.argv.index("at") + 1]) if "at" in sys.argv else 0.0)
     if "ground" not in BMS:
         return
     g = bpy.data.materials["SM_ground"].node_tree
@@ -1239,13 +1643,13 @@ def light_and_camera(view, cycles):
     x0, x1 = (40, 60) if view == "module" else (0, int(W))
     spots = [(x + 5, 5.5, 10.3, 9, 5, 900) for x in range(x0, x1, 10)]
     spots += [(x + 10, y + TOWERS, z, 14, 6, e) for x in range(40, 60 if view == "module" else 200, 20) for y, z, e in ((21, 14.5, 1500), (33, 19.0, 2600), (48, 12.0, 1500))]
-    for i, (x, y, z, sx, sy, e) in enumerate(spots):
+    for i, (x, y, z, sx, sy, e) in enumerate(() if view.startswith("cast") else spots):
         l = bpy.data.lights.new("L%d" % i, "AREA")
         l.shape, l.size, l.size_y, l.energy, l.color = "RECTANGLE", sx, sy, e * (1.6 if eve else 1.0), (1.0, 0.72, 0.42)
         o = bpy.data.objects.new("L%d" % i, l)
         o.location = (x, y, z)
         sc.collection.objects.link(o)
-    sun.rotation_euler = (math.radians(84 if eve else 50), 0, math.radians({"yard": 200, "yard_arc": 200, "yard_west": 160, "back": 200, "clean_back": 200, "evening": 62, "module": -62}.get(view, 24)))
+    sun.rotation_euler = (math.radians(84 if eve else 50), 0, math.radians({"yard": 200, "yard_arc": 200, "bays": 200, "arcs": 200, "mills": 170, "cast": 200, "cast_low": 200, "ramp": 150, "yard_west": 160, "back": 200, "clean_back": 200, "evening": 62, "module": -62}.get(view, 24)))
     w = bpy.data.worlds.new("W")
     sc.world = w
     w.use_nodes = True
@@ -1327,7 +1731,7 @@ if GAME:
         sys.exit()
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["front"]
 for view in args[0].split(","):
-    BMS.clear()
+    BMS.clear(), MOVE.clear()
     if view == "module":                                                           # one line cut out of the building
         build_line(0)
         build_site(), build_rail_hall()
@@ -1335,8 +1739,7 @@ for view in args[0].split(","):
         build_duct(G("furnace"), x0, x1, 1.4)
         pipe(G("furnace"), [(x0, 42.9, 29.6), (x1, 42.9, 29.6)], 0.55, YE, 10, 8)
         gallery(G("furnace"), (x0, 61.8, 13.0), (x1, 61.8, 13.0), 3.4, 3.0, 1)
-        bm = BMS["inside"]                                                         # the near drive and columns would hide the vessel
-        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(45.85, 0, 0), plane_no=(-1, 0, 0), clear_outer=True)
+        runway(G("inside"), x1)
         for n in ("site", "rail_frame", "rail_roof", "unload", "gate"):
             bm = BMS[n]
             for co, no in (((x0, 0, 0), (-1, 0, 0)), ((x1, 0, 0), (1, 0, 0))):
@@ -1354,7 +1757,7 @@ for view in args[0].split(","):
                     face.material_index = RU
     else:
         build_site(), build_rail_hall(), build_common(), build_raw(), build_product(), build_chimney(), build_bypass(), build_filter(), build_control(), build_towers(), build_lift(), build_dock()
-        for i in range(LINES):
+        for i in (2, 3, 4) if view.startswith("cast") else range(LINES):
             build_line(i)
         if YARD:
             build_yard()
@@ -1369,5 +1772,15 @@ for view in args[0].split(","):
     os.makedirs(HERE + "raw", exist_ok=True)
     project(view)
     sc.render.filepath = HERE + "raw/" + view + ("_clean" if FILTER and view == "icon" else "") + ".png"
+    if "loop" in args:                                                             # "loop <from> <to> <step>": frames of the moving parts
+        t, end, step = (float(q) for q in args[args.index("loop") + 1:][:3])
+        sc.render.resolution_percentage, sc.eevee.taa_render_samples, sc.eevee.use_raytracing = 50, 16, False
+        os.makedirs(HERE + "raw/loop_" + view, exist_ok=True)
+        while t < end - 1e-6:
+            move(t)
+            sc.render.filepath = HERE + "raw/loop_%s/%06d.png" % (view, round(t * 1000))
+            bpy.ops.render.render(write_still=True)
+            t += step
+        continue
     bpy.ops.render.render(write_still=True)
     print("rendered", view)

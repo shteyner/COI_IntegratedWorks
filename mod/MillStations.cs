@@ -104,6 +104,8 @@ public sealed class MillStations : ICommandProcessor<MillStationCmd>, IAction<Mi
     private readonly EntitiesManager m_entities;
     private readonly EntitiesCreator m_creator;
     private readonly TerrainOccupancyManager m_occupancy;
+    private readonly TerrainManager m_terrain;
+    private bool m_dug;
     private readonly TrainTracksGraphManager m_tracks;
     private readonly ProtosDb m_protos;
     private readonly IUpgradesManager m_upgrades;
@@ -118,11 +120,12 @@ public sealed class MillStations : ICommandProcessor<MillStationCmd>, IAction<Mi
     /// <summary>What the mill itself takes and makes, for its window.</summary>
     internal readonly ProductProto[] Needs, Makes;
 
-    public MillStations(EntitiesManager entities, EntitiesCreator creator, TerrainOccupancyManager occupancy, TrainTracksGraphManager tracks,
+    public MillStations(EntitiesManager entities, EntitiesCreator creator, TerrainOccupancyManager occupancy, TerrainManager terrain, TrainTracksGraphManager tracks,
             ProtosDb protos, IConstructionManager construction, IUpgradesManager upgrades, EntitiesCloneConfigHelper configs, ISimLoopEvents simLoop) {
         m_entities = entities;
         m_creator = creator;
         m_occupancy = occupancy;
+        m_terrain = terrain;
         m_tracks = tracks;
         m_protos = protos;
         m_upgrades = upgrades;
@@ -159,7 +162,31 @@ public sealed class MillStations : ICommandProcessor<MillStationCmd>, IAction<Mi
     /// <summary>A switch was turned: modules with the usual product of the old kind get the usual one of the new kind, ore changes between plain and crushed.</summary>
     internal void MillTurned(Machine mill, MillKind from, MillKind to) => m_turned.Add((mill, from, to));
 
+    /// <summary>Mills built before 0.0.11 stand on flat ground, which would fill the way down for trucks; the game digs only while it builds.</summary>
+    private void dig(Machine mill) {
+        if (!(mill.ConstructionState is ConstructionState.Constructed or ConstructionState.PreparingUpgrade or ConstructionState.BeingUpgraded) || !MillKinds.TryGet(mill.Prototype, out _)) return;
+        var dug = new HashSet<Tile2i>();
+        foreach (OccupiedVertexRelative vertex in mill.OccupiedVertices) {
+            if (!vertex.TerrainHeightSlim.HasValue || vertex.TerrainHeightSlim.Value.Value >= 0) continue;
+            Tile2iAndIndex tile = m_terrain.ExtendTileIndex(mill.CenterTile.Xy + vertex.RelCoord);
+            HeightTilesF height = (mill.CenterTile.Height + vertex.TerrainHeightSlim.Value.AsThicknessTilesI).HeightTilesF;
+            if (m_terrain.GetHeight(tile.Index) <= height) continue;
+            m_terrain.SetHeightPreserveRelativeLayersNoPhysics(tile, height);
+            dug.Add(tile.TileCoord);
+        }
+        foreach (Tile2i corner in dug)                           // their concrete goes too
+            for (int i = 0; i < 4; i++) {
+                Tile2iAndIndex tile = m_terrain.ExtendTileIndex(corner - new RelTile2i(i & 1, i >> 1));
+                if (m_terrain.HasTileSurface(tile.Index)) m_terrain.ClearCustomSurface(tile);
+            }
+        if (dug.Count > 0) Log.Info($"SteelMill: {dug.Count} points of ground dug out under mill {mill.Id}");
+    }
+
     private void turnStations() {
+        if (!m_dug) {                                            // the first step after the game was loaded
+            m_dug = true;
+            foreach (Machine mill in m_entities.GetAllEntitiesOfType<Machine>().ToList()) dig(mill);
+        }
         if (m_turned.Count == 0) return;
         foreach ((Machine mill, MillKind from, MillKind to) in m_turned) if (!mill.IsDestroyed) turnStation(mill, from, to);
         m_turned.Clear();

@@ -36,6 +36,8 @@ internal sealed class MillData : IModData {
     /// and its rails run one tile behind the front edge), a row for the columns of the roof.
     /// </summary>
     internal const int Width = 116, Plant = 32, Strip = 7, Columns = 1, Yard = 12;
+    /// <summary>Under the way down for trucks the ground is three tiles deep: the first row and column, and how many. RAMP in concept/mill.py.</summary>
+    private const int PitRow = 1, PitRows = 19, PitColumn = 1, PitColumns = 8, PitDepth = 3;
     /// <summary>The roof hangs over whatever is up to five tiles high: a station module or a train.</summary>
     private const int RoofFrom = 5;
     /// <summary>Modules stand at x = 3 + 5 i, the root of the station in front of them at x = 1.</summary>
@@ -84,7 +86,10 @@ internal sealed class MillData : IModData {
     internal static string IconOf(MillOption option) => "Assets/SteelMill/Icons/" + (option == MillOption.Cleaning ? "Clean" : option.ToString()) + ".png";
 
     public void RegisterData(ProtoRegistrator registrator) {
-        var tokens = new[] { new CustomLayoutToken("{0}", (p, h) => new LayoutTokenSpec(RoofFrom, h, LayoutTileConstraint.None)) };
+        var tokens = new[] {
+            new CustomLayoutToken("{0}", (p, h) => new LayoutTokenSpec(RoofFrom, h, LayoutTileConstraint.None)),
+            new CustomLayoutToken("|0|", (p, h) => new LayoutTokenSpec(0, h, LayoutTileConstraint.Ground, -PitDepth)),     // as in the vanilla rocket depot
+        };
         MillKinds.Clear();
         RegisterOld(registrator, tokens);
         for (int i = 0; i <= (int)MillOption.All; i++) {
@@ -246,7 +251,10 @@ internal sealed class MillData : IModData {
         string graphite = kind.IsOld ? "   " : ore.GraphiteIn > 0 ? "Xv#" : ore.GraphiteOut > 0 ? "^#Y" : "   ";
         var rows = new List<string> { string.Concat(Enumerable.Range(0, Width).Select(x =>
             x == WaterColumn ? "Wv@" : x == SulfurColumn && kind.Has(MillOption.Cleaning) ? "^~Z" : x == GraphiteColumn ? graphite : "   ")) };
-        for (int y = 0; y < Plant + (kind.IsOld ? 0 : Yard); y++) rows.Add(string.Concat(Enumerable.Repeat("[9]", Width)));
+        for (int y = 0; y < Plant + (kind.IsOld ? 0 : Yard); y++) {
+            bool pit = !kind.IsOld && y >= PitRow && y < PitRow + PitRows;
+            rows.Add(string.Concat(Enumerable.Range(0, Width).Select(x => pit && x >= PitColumn && x < PitColumn + PitColumns ? "|9|" : "[9]")));
+        }
         for (int y = 0; y < Strip; y++) {
             var row = new StringBuilder();
             for (int x = 0; x < Width; x++) row.Append(y == 0 && Port(x, kind) is string port ? port : "{8}");

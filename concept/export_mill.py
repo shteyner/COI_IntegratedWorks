@@ -5,10 +5,12 @@ import struct
 
 exec(open(MODEL + "blender/texture.py", encoding="utf-8").read())
 ORIGIN = Vector((W / 2, 38, 0))                                       # the footprint runs from y = -2 (columns of the roof) to 78
-SLOT = ["BK_Yellow", "SX_green", "BK_Railing", "BW_Dark", "BS_Wall", "BS_Roof", "BS_Concrete", "BS_Gravel", "SX_pane", "SX_hot", "SX_black", "SX_white",
-        "SX_hazard", "SX_red", "SX_black", "SX_white", "SX_lamp", "SX_red", "SX_greenwall", "SX_hot", "BW_Dark"]
+SLOT = ["BK_Yellow", "SX_cabinet", "BK_Railing", "BW_Dark", "BS_Wall", "BS_Roof", "BS_Concrete", "BS_Gravel", "SX_pane", "SX_hot", "SX_black", "SX_white",
+        "SX_hazard", "SX_ore", "SX_black", "SX_white", "SX_lamp", "SX_red", "SX_tanwall", "SX_slab", "BW_Dark",
+        "SX_frame", "SX_brown", "SX_shell", "SX_cream", "SX_base", "SX_blue", "SX_water", "SX_motor", "SX_cable", "SX_melt"]
 KEY = {"BK_Yellow": "yellow", "BK_Railing": "steel", "BW_Dark": "dark", "BS_Wall": "wall", "BS_Roof": "roof", "BS_Concrete": "concrete", "BS_Gravel": "gravel"}
-PLANAR.update({"SX_pane": 12.0, "SX_hazard": 2.0, "SX_greenwall": 4.0})
+PLANAR.update({"SX_pane": 12.0, "SX_hazard": 2.0, "SX_tanwall": 4.0, "SX_base": 6.0, "SX_ore": 4.0, "SX_slab": 3.0})
+METALS |= {"SX_" + n for n in ("cabinet", "frame", "brown", "shell", "cream", "blue", "water", "motor", "red")}      # made from the metal sheets
 
 
 def plate_uv(me, uv, poly, pts):
@@ -24,7 +26,7 @@ def plate_uv(me, uv, poly, pts):
         uv.data[li].uv = (p.dot(h) / 4.0, 0.997 - (p.dot(s) - lo) / k)
 
 
-def subs(obj):
+def subs(obj, origin):
     me = obj.data
     curved = round_faces(me)
     box_uv(obj)
@@ -47,7 +49,7 @@ def subs(obj):
         verts, index, lookup = out.setdefault(KEY.get(name, name[3:]), ([], [], {}))
         for side in ((1, -1) if tri.polygon_index in loose else (1,)):
             for k in (0, 2, 1) if side > 0 else (0, 1, 2):
-                c, n, t = me.vertices[tri.vertices[k]].co - ORIGIN, Vector(tri.split_normals[k]) * side, uv.data[tri.loops[k]].uv
+                c, n, t = me.vertices[tri.vertices[k]].co - origin, Vector(tri.split_normals[k]) * side, uv.data[tri.loops[k]].uv
                 v = tuple(round(x, 4) for x in (c.x, c.z, c.y, n.x, n.z, n.y, t.x, t.y))
                 i = lookup.get(v)
                 if i is None:
@@ -57,19 +59,30 @@ def subs(obj):
     return out
 
 
+OPTIONAL = ("yard", "yard_sulfur", "filter", "bypass", "blast", "arc", "control")      # and opt_*: MillMod.cs takes them away; all the rest becomes one mesh, "base", for the sake of speed
+
+
 def export():
+    """Groups; behind each its moving parts: name, places, where they are at three moments (matrices by columns, to check MillPoses.cs) and the mesh round its own origin."""
     mats = [bpy.data.materials.get(n) or material(n, (0.5, 0.5, 0.5)) for n in SLOT]
     col = collection("Export")
     path = HERE + "../unity/MillExport/mill.bin"
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    base = bmesh.new()
+    for name in [n for n in BMS if n not in OPTIONAL and not n.startswith("opt_")]:
+        me = bpy.data.meshes.new("part")
+        BMS.pop(name).to_mesh(me)
+        base.from_mesh(me)
+    BMS["base"] = base
     total, bad = 0, 0
+    flip = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
     with open(path, "wb") as f:
         def text(s):
             f.write(struct.pack("<i", len(s)) + s.encode("ascii"))
-        f.write(struct.pack("<i", len(BMS)))
-        for name, bm in BMS.items():
-            s = subs(obj_from_bm(bm, "X_" + name, col, mats))
-            text(name)
+
+        def mesh(name, bm, origin):
+            nonlocal total, bad
+            s = subs(obj_from_bm(bm, "X_" + name, col, mats), origin)
             f.write(struct.pack("<i", len(s)))
             count = 0
             for key, (verts, index, _) in s.items():
@@ -83,6 +96,25 @@ def export():
                     bad += (b - a).cross(c - a).dot(Vector(verts[index[t]][3:6])) < -1e-6
             total += count
             print("rendered", name, count, "triangles")
+
+        f.write(struct.pack("<i", len(BMS)))
+        group = {kind: g for g, kinds in WITH.items() for kind in kinds}
+        for name, bm in BMS.items():
+            text(name)
+            mesh(name, bm, ORIGIN)
+            own = [kind for kind in MOVE if group.get(kind, "base") == name]
+            f.write(struct.pack("<i", len(own)))
+            for kind in own:
+                text(kind)
+                places = MOVE[kind][1]
+                f.write(struct.pack("<i", len(places)))
+                for i, p in enumerate(places):
+                    q = p - ORIGIN
+                    f.write(struct.pack("<3f", q.x, q.z, q.y))
+                    for t in (0.0, 7.3, 21.9):
+                        m = flip @ pose(kind, i, t) @ flip
+                        f.write(struct.pack("<16f", *(m[r][c] for c in range(4) for r in range(4))))
+                mesh(kind, MOVE[kind][0], Vector((0, 0, 0)))
     print("rendered export:", total, "triangles, against their normals:", bad)
 
 

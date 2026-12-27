@@ -125,6 +125,9 @@ public static partial class Sim {
         var mill = (Machine)put(millProto, millAt, z);
         say("1. mill " + (mill == null ? "REFUSED " + s_err : "built, " + mill.OccupiedTiles.Length + " tiles, ports " + mill.Ports.Length));
         if (mill == null) return 1;
+        Pit(mill, "after building");
+
+        if (Environment.GetEnvironmentVariable("PERF") != null) return Perf(mill, o, z, LEN, WID);
 
         // 2. station under the roof, placed by the mod itself with one command
         var millMod = AppDomain.CurrentDomain.GetAssemblies().First(q => q.GetName().Name == "SteelMill");
@@ -139,7 +142,7 @@ public static partial class Sim {
         Action finish = () => { foreach (var q in em.GetAllEntitiesOfType<IEntityWithTrainTrack>().OfType<IStaticEntity>().ToList()) if (!q.IsConstructed) constr.MarkConstructed(q); };
         if (Environment.GetEnvironmentVariable("TURNS") != null) return Turns(millProto, mill, o, z, act, moduleAt, count, finish);
         say("2. one click: " + act(mill, 0, 0, 0) + ", " + count(mill)); finish(); say("   " + count(mill));
-        if (Environment.GetEnvironmentVariable("KEEP") != null) { for (int i = 0; i < 20; i++) step(); Save("kept"); say("saved with the mill"); return 0; }
+        if (Environment.GetEnvironmentVariable("KEEP") != null) { Pit(mill, "before saving"); for (int i = 0; i < 20; i++) step(); Save("kept"); say("saved with the mill"); return 0; }
         if (Environment.GetEnvironmentVariable("WORK") != null) return Work(mill, millAt);
         if (Environment.GetEnvironmentVariable("UPGRADE") != null) return Upgrade(mill);
         if (Environment.GetEnvironmentVariable("SCRAP") != null) return Scrap(mill, moduleAt);
@@ -483,9 +486,18 @@ public static partial class Sim {
         return 0;
     }
     static object buffers(Machine m, string name) { object v = priv(m, name); var e = v.GetType().GetMethods(All).First(q => q.Name == "ToArray" && q.GetParameters().Length == 0); return e.Invoke(v, null); }
+    /// The ground under the way down for trucks: as deep as the layout says, and nothing slides into it.
+    static void Pit(Machine m, string when) {
+        var ter = Resolver.Resolve<Mafi.Core.Terrain.TerrainManager>(); int deep = 0, wrong = 0, flat = 0, surfaces = 0; double lo = 0, hi = 0;
+        foreach (var v in m.OccupiedVertices) { if (!v.TerrainHeightSlim.HasValue) continue; int want = v.TerrainHeightSlim.Value.Value; var t = ter.ExtendTileIndex(m.CenterTile.Xy + v.RelCoord); double h = ter.GetHeight(t.Index).Value.ToDouble() - m.CenterTile.Z;
+            if (want < 0) { deep++; if (ter.HasTileSurface(t.Index)) surfaces++; } else flat++; lo = Math.Min(lo, h); hi = Math.Max(hi, h); if (Math.Abs(h - want) > 0.05) wrong++; }
+        say("pit " + when + ": " + deep + " deep points, " + flat + " flat, not as wanted " + wrong + ", ground " + lo.ToString("0.00") + " .. " + hi.ToString("0.00") + ", with concrete " + surfaces + ", collapsed " + m.IsDestroyed);
+    }
     /// A save made with an earlier version, the mill stands in it.
     static int Old() {
+        foreach (var m in em.GetAllEntitiesOfType<Machine>().Where(q => q.Prototype.Id.Value.StartsWith("SteelMill_")).ToList()) Pit(m, "after loading");
         for (int i = 0; i < 100; i++) step();
+        foreach (var m in em.GetAllEntitiesOfType<Machine>().Where(q => q.Prototype.Id.Value.StartsWith("SteelMill_")).ToList()) Pit(m, "ten seconds later");
         foreach (var m in em.GetAllEntitiesOfType<Machine>().Where(q => q.Prototype.Id.Value.StartsWith("SteelMill_"))) say("mill " + m.Transform + " " + m.ConstructionState + " " + m.CurrentState + ", ports joined " + m.Ports.AsEnumerable().Count(p => p.IsConnected) + " of " + m.Ports.Length + ", tiles " + m.OccupiedTiles.Length);
         say("pieces of stations " + em.GetAllEntitiesOfType<IEntityWithTrainTrack>().Count());
         foreach (var m in em.GetAllEntitiesOfType<Machine>().Where(q => q.Prototype.Id.Value.StartsWith("SteelMill_"))) say("stores " + string.Join(", ", ((System.Collections.IEnumerable)buffers(m, "m_inputBuffers")).Cast<object>().Concat(((System.Collections.IEnumerable)buffers(m, "m_outputBuffers")).Cast<object>()).Cast<IProductBufferReadOnly>().Select(q => q.Product.Id.Value + " " + q.Quantity + "/" + q.Capacity)) + "; " + Totals(m));
@@ -497,6 +509,41 @@ public static partial class Sim {
         constr.StartDeconstruction(old, false, EntityRemoveReason.Remove); for (int i = 0; i < 20; i++) step();
         say("demolished: mill gone " + old.IsDestroyed + " " + old.ConstructionState + ", pieces of the station " + string.Join(" ", em.GetAllEntitiesOfType<IEntityWithTrainTrack>().OfType<IStaticEntity>().GroupBy(q => q.ConstructionState).Select(g => g.Key + " " + g.Count())));
         return 0;
+    }
+    /// How long a tick of the simulation takes: nothing built, the mill, the vanilla machines and storages it stands for. No conveyors, pipes and trucks between them.
+    static int Perf(Machine mill, Tile2i o, int z, int LEN, int WID) {
+        bool full = Environment.GetEnvironmentVariable("PERF") == "2"; free(true);
+        var update = s_runner.GetType().GetMethod("Update", All); var wait = s_runner.GetType().GetMethod("BlockUntilSimStepDone", All); var dt = new object[] { (Fix32)priv(s_runner, "SimUpdateDurationMs") };
+        var list = new List<Machine> { mill };
+        Action refill = () => { foreach (var m in list) { foreach (var q in ((System.Collections.IEnumerable)buffers(m, "m_inputBuffers")).Cast<ProductBuffer>()) q.StoreAsMuchAs(q.UsableCapacity); foreach (var q in ((System.Collections.IEnumerable)buffers(m, "m_outputBuffers")).Cast<ProductBuffer>()) q.RemoveAsMuchAs(q.Quantity); } };
+        Func<string, double> time = name => {
+            for (int i = 0; i < 400; i++) { if (i % 10 == 0) refill(); step(); }
+            var all = new List<double>(); int working = 0, seen = 0; GC.Collect(); var w = new System.Diagnostics.Stopwatch();
+            for (int i = 0; i < 3000; i++) { if (i % 10 == 0) refill(); w.Restart(); update.Invoke(s_runner, dt); wait.Invoke(s_runner, null); all.Add(w.Elapsed.TotalMilliseconds * 1000); if (i % 100 == 0) foreach (var m in list) { seen++; if (m.CurrentState == Machine.State.Working) working++; } }
+            all.Sort(); double mean = all.Take(2700).Average();
+            say("PERF " + name + ": tick median " + all[1500].ToString("0") + " us, mean without the slowest tenth " + mean.ToString("0") + " us; machines " + list.Count + ", working " + (seen == 0 ? 0 : 100 * working / seen) + " %"); return mean; };
+        Action<IStaticEntity> kill = e => { constr.StartDeconstruction(e, false, EntityRemoveReason.Remove); if (!e.IsDestroyed) constr.MarkDeconstructed(e); };
+        var proto = kind(full ? 127 : 0); if (mill.Prototype != proto) { cmd(new ReplaceEntityCmd(mill, proto)); step(); step(); say("mill " + mill.Prototype.Id); }
+        double with1 = time("mill"); var tr = mill.Transform; kill(mill); list.Clear(); step(); double none1 = time("nothing");
+        // shelves of machines
+        int x = 2, y = 2, high = 0, refused = 0; var made = new List<IStaticEntity>();
+        Action<string, int, string> add = (id, n, recipe) => { var p = (ILayoutEntityProto)db.All<StaticEntityProto>().First(q => q.Id.Value == id); for (int i = 0; i < n; i++) {
+            var tiles = p.Layout.GetOccupiedTilesRelative(new TileTransform(new Tile3i(1000, 1000, z), default(Rotation90))).AsEnumerable().ToList(); int w = tiles.Max(q => q.RelCoord.X) - tiles.Min(q => q.RelCoord.X) + 1, h = tiles.Max(q => q.RelCoord.Y) - tiles.Min(q => q.RelCoord.Y) + 1;
+            if (x + w > LEN - 2) { x = 2; y += high + 1; high = 0; } var e = put(p, o + new RelTile2i(x, y), z); if (e == null) { refused++; say("REFUSED " + id + " " + s_err); continue; } x += w + 1; high = Math.Max(high, h); made.Add(e);
+            if (e is Machine m) { list.Add(m); foreach (var q in m.RecipesAssigned.AsEnumerable().ToList()) if (q.Id.Value != recipe) m.RemoveAssignedRecipe(q); var want = m.Prototype.Recipes.AsEnumerable().FirstOrDefault(q => q.Id.Value == recipe); if (want == null) { say(id + " has no " + recipe + ": " + string.Join(" ", m.Prototype.Recipes.AsEnumerable().Select(q => q.Id.Value))); } else if (m.RecipesAssigned.Count == 0) m.AssignRecipe(want); }
+            else if (e is Mafi.Core.Buildings.Storages.Storage st) { st.AssignProduct(product(recipe)); } } };
+        if (full) add(Ids.Machines.ArcFurnace2.Value, 8, Ids.Recipes.IronSmeltingArc.Value); else add(Ids.Machines.SmeltingFurnaceT2.Value, 8, Ids.Recipes.IronSmeltingT2.Value);
+        add(Ids.Machines.OxygenFurnaceT2.Value, 8, Ids.Recipes.SteelSmeltingT2.Value); add(Ids.Machines.CasterCooledT2.Value, 8, Ids.Recipes.SteelCastingCooled.Value);
+        add(Ids.Machines.AirSeparator.Value, 4, Ids.Recipes.AirSeparation.Value); if (!full) add(Ids.Machines.SmokeStackLarge.Value, 1, Ids.Recipes.SmokeStackExhaust.Value);
+        foreach (var p in full ? new[] { "IronOre", "Limestone", "Slag", "Sulfur" } : new[] { "IronOre", "IronScrap", "Limestone", "Coal", "Slag" }) add(Ids.Buildings.StorageLooseT3.Value, 1, p);
+        add(Ids.Buildings.StorageUnitT3.Value, 1, "Steel"); if (full) add(Ids.Buildings.StorageUnitT3.Value, 1, "Graphite"); add(Ids.Buildings.StorageFluidT3.Value, 1, "Water");
+        if (full) { add(Ids.Machines.CrusherLarge.Value, 2, Ids.Recipes.IronOreCrushing.Value); add(Ids.Machines.ChemicalPlant2.Value, 2, Ids.Recipes.GraphiteProductionCo2.Value); add(Ids.Machines.CoolingTowerT2.Value, 1, db.Get<MachineProto>(Ids.Machines.CoolingTowerT2).Value.Recipes[0].Id.Value);
+            var filter = db.All<MachineProto>().First(q => q.Recipes.AsEnumerable().Any(w => w.Id == Ids.Recipes.ExhaustFiltering)); add(filter.Id.Value, 2, Ids.Recipes.ExhaustFiltering.Value); add(Ids.Machines.SmokeStackLarge.Value, 1, Ids.Recipes.SmokeStackCarbonDioxide.Value);
+            foreach (var q in db.All<StaticEntityProto>().Where(q => q.Id == Ids.Machines.TurbineLowPressT2 || q.Id == Ids.Machines.PowerGeneratorT2 || q.Id.Value == "DataCenter")) say("kind of " + q.Id + ": " + q.GetType().Name); }
+        say("PERF vanilla placed " + made.Count + ", refused " + refused);
+        double with2 = time("vanilla"); foreach (var e in made) kill(e); list.Clear(); step(); double none2 = time("nothing again");
+        var again = (Machine)put(proto, new Tile2i(o.X + 44, o.Y + 10), z); list.Add(again); double with3 = time("mill again");
+        say("PERF RESULT " + (full ? "all options" : "no options") + ": mill " + (with1 - none1).ToString("0") + " / " + (with3 - none2).ToString("0") + " us a tick, vanilla " + (with2 - (none1 + none2) / 2).ToString("0") + " us a tick"); return 0;
     }
     static void insta(bool on) { cmd(new Mafi.Core.Utils.SetInstaBuildCmd(on)); say("instant building " + constr.IsInstaBuildEnabled); }
     /// Every way the mill can be turned: one click, ports, change of a product, removal, the click again.

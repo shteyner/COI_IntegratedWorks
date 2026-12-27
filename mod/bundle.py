@@ -27,6 +27,11 @@ for path in list(ours()):                                            # an old on
     if os.path.exists(path[:-len(".manifest")]):
         os.remove(path[:-len(".manifest")])
 shutil.copytree(ROOT + "unity", PROJECT, dirs_exist_ok=True)
+for name in ("MillPoses.cs", "MillLods.cs"):
+    shutil.copy2(ROOT + "mod/" + name, PROJECT + "/Assets/Editor/")
+for name in os.listdir(PROJECT + "/Assets/SteelMill/Textures"):      # those we do not have any more
+    if not os.path.exists(ROOT + "unity/Assets/SteelMill/Textures/" + name.removesuffix(".meta")):
+        os.remove(PROJECT + "/Assets/SteelMill/Textures/" + name)
 log = ROOT + "concept/raw/unity.log"
 code = subprocess.run([UNITY, "-batchmode", "-quit", "-projectPath", PROJECT, "-executeMethod", "SteelMill.Editor.MillBundleBuild.Build", "-logFile", log],
                       env={**os.environ, "COI_ROOT": GAME, "MILL_PREVIEW": ROOT + "concept/raw"}).returncode
