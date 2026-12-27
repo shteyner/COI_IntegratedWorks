@@ -10,7 +10,7 @@ using Mafi.Unity.Entities;
 using Mafi.Unity.Particles;
 using UnityEngine;
 
-namespace SteelMill;
+namespace IntegratedWorks;
 
 /// <summary>Moves cranes, converters, furnaces and mills while the mill works. The game finds this class by its attribute.</summary>
 [GlobalDependency(RegistrationMode.AsAllInterfaces, false, false)]
@@ -19,7 +19,7 @@ public sealed class MillMotionFactory : IParticlesControllerFactory {
         controller = null;
         if (entityMb.Entity is not Machine machine || !MillKinds.TryGet(machine.Prototype, out _)) return false;
         var motion = new MillMotion(machine, entityMb.transform);
-        if (motion.Parts == 0) Log.Error("SteelMill: the model has no moving parts");
+        if (motion.Parts == 0) Log.Error("IntegratedWorks: the model has no moving parts");
         controller = motion;
         return motion.Parts > 0;
     }

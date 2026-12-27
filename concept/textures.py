@@ -8,7 +8,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace("\\", "/") + "/"
 SRC = "C:/work/COI_mods/BucketWheelExcavator/unity/Assets/BucketWheelExcavator/Textures/BWE_"
-DST = HERE + "../unity/Assets/SteelMill/Textures/SM_"
+DST = HERE + "../unity/Assets/IntegratedWorks/Textures/SM_"
 os.makedirs(os.path.dirname(DST), exist_ok=True)
 rng = np.random.default_rng(7)
 

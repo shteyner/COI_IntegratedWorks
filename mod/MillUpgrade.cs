@@ -7,7 +7,7 @@ using Mafi.Core.Entities;
 using Mafi.Core.Factory.Machines;
 using Mafi.Core.Factory.Recipes;
 
-namespace SteelMill;
+namespace IntegratedWorks;
 
 /// <summary>
 /// The game upgrades a mill by itself, but keeps only a recipe with the very same products. With exhaust cleaning sulfur is

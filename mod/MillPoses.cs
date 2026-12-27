@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // Compiled twice: into the mod, and into the Unity project that makes the bundle (copied there by bundle.py), hence the old form of the language.
-namespace SteelMill {
+namespace IntegratedWorks {
     /// <summary>Moving parts of the mill; the names are the ones in concept/mill.py.</summary>
     internal enum MillPart { crane, ladle, rope, converter, steel, pour, slab, drum, lid, wheel, tank_crane, rack, rack_rope, cathodes }
 

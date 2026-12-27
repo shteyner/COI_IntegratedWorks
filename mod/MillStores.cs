@@ -8,7 +8,7 @@ using Mafi.Core.Factory.Machines;
 using Mafi.Core.Products;
 using Mafi.Core.Trains;
 
-namespace SteelMill;
+namespace IntegratedWorks;
 
 /// <summary>
 /// The stores inside a mill: every product has its room, and a train station joined to the mill counts them as its own

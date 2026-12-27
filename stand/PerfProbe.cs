@@ -1,5 +1,5 @@
 using System; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.Linq; using System.Text.RegularExpressions; using UnityEditor; using UnityEngine; using UnityEngine.Rendering;
-namespace SteelMill.Editor {
+namespace IntegratedWorks.Editor {
     /// The mill against the vanilla buildings it stands for, in one empty scene of the editor: draws, triangles, memory and time of a frame. Run by stand/perf.py.
     public static class PerfProbe {
         const string Dir = @"C:\Program Files (x86)\Steam\steamapps\common\Captain of Industry\AssetBundles";
@@ -58,7 +58,7 @@ namespace SteelMill.Editor {
         /// The material the mod makes in the game: a copy of the body of the Mega excavator with our textures.
         static Material real(Material m, bool instancing) { if (!s_real.TryGetValue(m, out var s)) { s = new Material(s_body); s.SetTexture("_MainTex", m.GetTexture("_MainTex")); s.SetTexture("_BumpMap", m.GetTexture("_BumpMap")); s.SetTexture("_MetalEmissSmoothMap", m.GetTexture("_MetallicGlossMap")); if (s.HasProperty("_Color")) s.color = Color.white; s_real[m] = s; } s.enableInstancing = instancing; return s; }
         static Set mill(bool full, float ppm, int look) {
-            var set = new Set { Root = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/SteelMill/SteelMill.prefab")) };
+            var set = new Set { Root = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/IntegratedWorks/IntegratedWorks.prefab")) };
             foreach (string part in full ? new[] { "bypass", "blast" } : new[] { "filter", "yard_sulfur", "arc", "opt_power", "opt_crush", "opt_heat", "opt_electrode", "opt_cool", "opt_server", "control" }) UnityEngine.Object.DestroyImmediate(set.Root.transform.Find(part).gameObject);
             MillLods.Add(set.Root); var group = set.Root.GetComponent<LODGroup>(); var lods = group.GetLODs(); int k = ppm >= 4f ? 0 : ppm >= 1.7f ? 1 : 2;
             var all = lods[k].renderers.Where(r => r.gameObject.activeInHierarchy).ToList(); count(set, all, all.SelectMany(r => r.sharedMaterials).Distinct());

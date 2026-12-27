@@ -10,4 +10,4 @@ for name, to in (("icon", "Mill"), ("icon_clean", "MillClean"), ("icon_copper", 
     im = im.convert("RGBa").resize((256, h), Image.LANCZOS).convert("RGBA")
     out = Image.new("RGBA", (256, 256))
     out.paste(im, (0, (256 - h) // 2))
-    out.save(HERE + "../unity/Assets/SteelMill/Icons/" + to + ".png")
+    out.save(HERE + "../unity/Assets/IntegratedWorks/Icons/" + to + ".png")

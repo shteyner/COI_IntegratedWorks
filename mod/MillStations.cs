@@ -19,7 +19,7 @@ using Mafi.Core.Terrain;
 using Mafi.Core.Trains;
 using Mafi.Serialization;
 
-namespace SteelMill;
+namespace IntegratedWorks;
 
 /// <summary>What the player can do with the station of a mill. Saved as a number, as the game may save commands that wait.</summary>
 internal enum MillAction {
@@ -199,7 +199,7 @@ public sealed class MillStations : ICommandProcessor<MillStationCmd>, IAction<Mi
                 Tile2iAndIndex tile = m_terrain.ExtendTileIndex(corner - new RelTile2i(i & 1, i >> 1));
                 if (m_terrain.HasTileSurface(tile.Index)) m_terrain.ClearCustomSurface(tile);
             }
-        if (dug.Count > 0) Log.Info($"SteelMill: {dug.Count} points of ground dug out under mill {mill.Id}");
+        if (dug.Count > 0) Log.Info($"IntegratedWorks: {dug.Count} points of ground dug out under mill {mill.Id}");
     }
 
     private void turnStations() {
@@ -294,7 +294,7 @@ public sealed class MillStations : ICommandProcessor<MillStationCmd>, IAction<Mi
         m_problem = error;                                       // the window shows it until the next command
         m_problemMill = cmd.Mill;
         if (error == null) cmd.SetResultSuccess();
-        else cmd.SetResultError("Steel mill: " + error);
+        else cmd.SetResultError("Integrated Works: " + error);
     }
 
     /// <summary>Returns what was in the way, null when the whole station stands.</summary>
@@ -335,7 +335,7 @@ public sealed class MillStations : ICommandProcessor<MillStationCmd>, IAction<Mi
     }
 
     private void millGoes(IStaticEntity entity) {
-        if (IsMill(entity) && Remove((Machine)entity) is string error) Log.Warning("SteelMill: a part of the station stays: " + error);
+        if (IsMill(entity) && Remove((Machine)entity) is string error) Log.Warning("IntegratedWorks: a part of the station stays: " + error);
     }
 
     private bool assign(TrainStationModule module, int product) {

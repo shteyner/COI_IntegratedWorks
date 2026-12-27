@@ -96,7 +96,7 @@ def hazard():
 
 def ours(name, size=5, metal=0.0, rough=0.62):
     """A sheet made by textures.py: the pictures and the game show the same colours."""
-    return kit_mat(name, "../../../../SteelMill/unity/Assets/SteelMill/Textures/SM_" + name, size, metal=metal, rough=rough)
+    return kit_mat(name, "../../../../IntegratedWorks/unity/Assets/IntegratedWorks/Textures/SM_" + name, size, metal=metal, rough=rough)
 
 
 MATS = [ours("yellow"), ours("cabinet"), kit_mat("steel", "steel", 5, metal=0.35), kit_mat("dark", "dark", 5), ours("wall"), ours("roof"), kit_mat("concrete", "concrete", 8),

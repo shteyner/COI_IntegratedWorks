@@ -21,15 +21,15 @@ using Mafi.Unity.UiToolkit.Component;
 using Mafi.Unity.UiToolkit.Library;
 using Mafi.Unity.UiToolkit.Library.FloatingPanel;
 
-namespace SteelMill;
+namespace IntegratedWorks;
 
 /// <summary>Every text of our panels; the translations are in Translations/(language).json.</summary>
 internal static class MillStrings {
-    private const string P = "SteelMill.";
-    internal static readonly LocStr WorksName = Loc.Str(P + "Works__name", "Steel mill (prototype)", "name of a building");
+    private const string P = "IntegratedWorks.";
+    internal static readonly LocStr WorksName = Loc.Str(P + "Works__name", "Steel mill", "name of a building");
     internal static readonly LocStr WorksDesc = Loc.Str(P + "Works__desc",
         "Eight complete lines under one roof: blast furnaces, oxygen furnaces, casters and air separation, with stores for everything. A train station fits under the roof. Iron ore has to come crushed, or the mill gets its own crushers: they are one of the systems that can be added in its window at any time. Their place is the yard behind the mill.", "description of a building");
-    internal static readonly LocStr CopperName = Loc.Str(P + "CopperWorks__name", "Copper mill (prototype)", "name of a building");
+    internal static readonly LocStr CopperName = Loc.Str(P + "CopperWorks__name", "Copper mill", "name of a building");
     internal static readonly LocStr CopperDesc = Loc.Str(P + "CopperWorks__desc",
         "Eight complete lines under one roof: furnaces, casting wheels and electrolysis, with stores for everything. A train station fits under the roof. The electrolysis works with acid, or with water and a fifth less copper. Copper ore has to come crushed, or the mill gets its own crushers: they are one of the systems that can be added in its window at any time. Their place is the yard behind the mill.", "description of a building");
     internal static readonly LocStr Systems = Loc.Str(P + "Systems", "Additional systems", "title of a panel in the window of a mill: systems that can be added to the building");
@@ -126,7 +126,7 @@ internal static class MillUi {
         try {
             HideKinds(harmony);
         } catch (Exception e) {                                  // only convenience
-            Log.Exception(e, "SteelMill: every kind of mill will be seen in the lists of recipes");
+            Log.Exception(e, "IntegratedWorks: every kind of mill will be seen in the lists of recipes");
         }
     }
 
@@ -167,7 +167,7 @@ internal static class MillUi {
         try {
             AddOptions(__instance);
         } catch (Exception e) {                                  // the window is the one of every machine, it must not break for all of them
-            Log.Exception(e, "SteelMill: no switches for the systems of the mill");
+            Log.Exception(e, "IntegratedWorks: no switches for the systems of the mill");
         }
         AddStores(__instance);
         AddStation(__instance);

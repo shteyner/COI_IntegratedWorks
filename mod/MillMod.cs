@@ -12,10 +12,10 @@ using Mafi.Unity;
 using Mafi.Unity.Entities.Static;
 using UnityEngine;
 
-namespace SteelMill;
+namespace IntegratedWorks;
 
 public sealed class MillMod : IMod {
-    private const string HarmonyId = "SteelMill";
+    private const string HarmonyId = "IntegratedWorks";
 
     public bool IsUiOnly => false;
     public ModManifest Manifest { get; }
@@ -32,7 +32,7 @@ public sealed class MillMod : IMod {
         MillStores.Apply(harmony);
         MillUpgrade.Apply(harmony);
         MillUi.Apply(harmony);
-        Log.Info("SteelMill: loaded");
+        Log.Info("IntegratedWorks: loaded");
     }
 
     public void RegisterPrototypes(ProtoRegistrator registrator) => registrator.RegisterData<MillData>();
@@ -104,7 +104,7 @@ internal static class MillMaterials {
                 ? prefab.GetComponentsInChildren<Renderer>(true).SelectMany(r => r.sharedMaterials)
                     .FirstOrDefault(m => m != null && m.HasProperty(BodyMap) && m.HasProperty("_EmissionStrength"))
                 : null;
-            if (s_body == null) Log.Error("SteelMill: the material of the Mega excavator was not found");
+            if (s_body == null) Log.Error("IntegratedWorks: the material of the Mega excavator was not found");
         }
         if (s_body == null) return;
         Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
@@ -139,7 +139,7 @@ internal static class MillMaterials {
     private static void setTexture(Material to, string slot, Material from, string fromSlot) {
         Texture texture = from.HasProperty(fromSlot) ? from.GetTexture(fromSlot) : null;
         if (texture == null || !to.HasProperty(slot)) {
-            Log.Warning($"SteelMill: texture {fromSlot} of {from.name} has no place: {slot}");
+            Log.Warning($"IntegratedWorks: texture {fromSlot} of {from.name} has no place: {slot}");
             return;
         }
         to.SetTexture(slot, texture);
@@ -168,7 +168,7 @@ internal static class MillSmoke {
         ParticleSystem source = assets.TryGetSharedPrefab(from, out GameObject prefab)
             ? prefab.GetComponentsInChildren<ParticleSystem>(true).FirstOrDefault(p => p.name == name) : null;
         if (source == null) {
-            Log.Error("SteelMill: no " + name + " in " + from);
+            Log.Error("IntegratedWorks: no " + name + " in " + from);
             return;
         }
         GameObject smoke = UnityEngine.Object.Instantiate(source.gameObject, model.transform, false);

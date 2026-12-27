@@ -6,7 +6,7 @@ using Mafi.Core.Factory.Machines;
 using Mafi.Core.Factory.Recipes;
 using Mafi.Core.Prototypes;
 
-namespace SteelMill;
+namespace IntegratedWorks;
 
 /// <summary>What can be added to a mill. The numbers are parts of ids of buildings in saves: never change them.</summary>
 [Flags]

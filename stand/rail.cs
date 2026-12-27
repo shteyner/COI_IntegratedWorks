@@ -84,7 +84,7 @@ public static partial class Sim {
         em = Resolver.Resolve<EntitiesManager>(); db = Resolver.Resolve<ProtosDb>(); constr = Resolver.Resolve<IConstructionManager>();
         s_loop.SetSimPause(false); step();
         var unl = Resolver.Resolve<UnlockedProtosDb>();
-        { var mp = db.Get<MachineProto>(new MachineProto.ID("SteelMill_Mill")).Value; say("the mill can be built in the loaded save without research: " + mp.IsUnlocked + ", recipes unlocked " + mp.Recipes.AsEnumerable().Count(q => q.IsUnlocked)); }
+        { var mp = db.Get<MachineProto>(new MachineProto.ID("IntegratedWorks_Mill")).Value; say("the mill can be built in the loaded save without research: " + mp.IsUnlocked + ", recipes unlocked " + mp.Recipes.AsEnumerable().Count(q => q.IsUnlocked)); }
         foreach (var p in db.All<Proto>().ToList()) if (!unl.IsUnlocked(p)) try { unl.Unlock(p); } catch (Exception) { }
         var ter = Resolver.Resolve<Mafi.Core.Terrain.TerrainManager>();
         say("map " + ter.TerrainWidth + "x" + ter.TerrainHeight + ", trains in the save " + Resolver.Resolve<TrainsManager>().Trains.Count);
@@ -114,7 +114,7 @@ public static partial class Sim {
           say("heights " + lo + " .. " + hi + " at " + at + " t=" + s_watch.Elapsed.TotalSeconds.ToString("0")); }
         foreach (int dz in new[] { 0, 1 }) { var tr0 = new TileTransform(new Tile3i(o.X + 92, o.Y + 26, z + dz)); var c0 = cmd(new CreateStaticEntityCmd(db.Get<TrainStationRootProto>(Ids.TrainTracks.TrainStationRoot).Value.Id, tr0)); say("probe root dz " + dz + " " + c0.HasError + " " + c0.ErrorMessage); if (!c0.HasError) { var pe = em.GetAllEntitiesOfType<TrainStationRoot>().First(); constr.MarkConstructed(pe); constr.StartDeconstruction(pe, false, EntityRemoveReason.Remove); constr.MarkDeconstructed(pe); break; } }
         // 1. the mill
-        var millProto = db.Get<MachineProto>(new MachineProto.ID("SteelMill_Mill")).Value;
+        var millProto = db.Get<MachineProto>(new MachineProto.ID("IntegratedWorks_Mill")).Value;
         var millAt = o + new RelTile2i(44, 10);
         var mill = (Machine)put(millProto, millAt, z);
         say("1. mill " + (mill == null ? "REFUSED " + s_err : "built, " + mill.OccupiedTiles.Length + " tiles, ports " + mill.Ports.Length));

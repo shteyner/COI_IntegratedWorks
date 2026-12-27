@@ -1,14 +1,14 @@
 {
-  "id": "SteelMill",
-  "version": "0.0.15",
-  "display_name": "Steel and copper mills (prototype)",
+  "id": "IntegratedWorks",
+  "version": "0.1.0",
+  "display_name": "Integrated Works",
   "authors": [ "shteyner" ],
-  "description_short": "Prototype of a large steel mill and a copper mill with halls for train stations. For a first look only.",
+  "description_short": "Large integrated steel and copper works with built-in train stations.",
   "description_long": "",
   "min_game_version": "0.8.8",
   "can_add_to_saved_game": true,
   "can_remove_from_saved_game": false,
-  "primary_dlls": [ "0Harmony.dll", "SteelMill.dll" ],
-  "primary_mod_class_name": "SteelMill.MillMod",
+  "primary_dlls": [ "0Harmony.dll", "IntegratedWorks.dll" ],
+  "primary_mod_class_name": "IntegratedWorks.MillMod",
   "non_locking_dll_load": true
 }

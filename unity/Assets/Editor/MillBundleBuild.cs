@@ -6,10 +6,10 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace SteelMill.Editor {
+namespace IntegratedWorks.Editor {
     /// <summary>MillExport/mill.bin and mill_copper.bin (concept/export_mill.py) -> prefab and bundle. Materials "SM_name" only carry textures.</summary>
     public static class MillBundleBuild {
-        private const string Dir = "Assets/SteelMill", Bundle = "steel_mill";
+        private const string Dir = "Assets/IntegratedWorks", Bundle = "integrated_works";
         private static readonly Dictionary<string, Material> s_materials = new Dictionary<string, Material>();
 
         public static void Build() {
@@ -52,12 +52,12 @@ namespace SteelMill.Editor {
             AddBox(all, new Vector3(0f, 16f, 8f - Shift), new Vector3(232f, 32f, 64f));         // the plant only: under the roof the station is to be clicked
             AddBox(all, new Vector3(93.5f, 63f, 33.4f - Shift), new Vector3(9f, 64f, 9f));
             AddBox(all, new Vector3(0f, 6f, 40f), new Vector3(232f, 12f, 24f));                 // the yard, last
-            const string prefab = Dir + "/SteelMill.prefab";
+            const string prefab = Dir + "/IntegratedWorks.prefab";
             PrefabUtility.SaveAsPrefabAsset(all, prefab);
             Object.DestroyImmediate(all);
             Mark(AssetImporter.GetAtPath(prefab));
             AssetDatabase.DeleteAsset(Dir + "/CopperMill.prefab");
-            AssetDatabase.DeleteAsset(Dir + "/SteelMillWorks.prefab");
+            AssetDatabase.DeleteAsset(Dir + "/IntegratedWorksWorks.prefab");
             foreach (string name in new[] { "Mill", "MillClean", "Copper", "CopperClean", "Clean", "Electrodes", "Arc", "Heat", "Cooling", "Crushing", "Automation", "Acid", "Storage" }) {
                 var icon = (TextureImporter)AssetImporter.GetAtPath(Dir + "/Icons/" + name + ".png");
                 icon.textureType = TextureImporterType.Default;

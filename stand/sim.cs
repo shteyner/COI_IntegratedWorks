@@ -73,7 +73,7 @@ public static partial class Sim {
             }
             Assembly own = Assembly.LoadFrom(Path.Combine(a[2], "BucketWheelExcavator.dll"));
             list.Add(mod("BucketWheelExcavator", "BucketWheelExcavator.BweMod", own));
-            list.Add(mod("SteelMill", "SteelMill.MillMod", Assembly.LoadFrom(Environment.GetEnvironmentVariable("MILL_DLL") ?? "C:/work/COI_mods/SteelMill/mod/dist/SteelMill/SteelMill.dll")));
+            list.Add(mod("IntegratedWorks", "IntegratedWorks.MillMod", Assembly.LoadFrom(Environment.GetEnvironmentVariable("MILL_DLL") ?? "C:/work/COI_mods/IntegratedWorks/mod/dist/IntegratedWorks/IntegratedWorks.dll")));
             return list.ToImmutableArray();
         };
         var stream = new MemoryStream(File.ReadAllBytes(a[0]));

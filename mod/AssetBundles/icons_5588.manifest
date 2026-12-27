@@ -1,0 +1,33 @@
+ManifestFileVersion: 0
+UnityVersion: 6000.0.66f1
+CRC: 303692441
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 4e22212a1e152572cfd83b580350ba1f
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 5527383dc91eba37123fc67ad6efaa19
+  IncrementalBuildHash:
+    serializedVersion: 2
+    Hash: 6da2f1fc919766085c417cf8c5f49342
+HashAppended: 0
+ClassTypes:
+- Class: 28
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/IntegratedWorks/Icons/Crushing.png
+- Assets/IntegratedWorks/Icons/Arc.png
+- Assets/IntegratedWorks/Icons/Acid.png
+- Assets/IntegratedWorks/Icons/Cooling.png
+- Assets/IntegratedWorks/Icons/Copper.png
+- Assets/IntegratedWorks/Icons/Heat.png
+- Assets/IntegratedWorks/Icons/MillClean.png
+- Assets/IntegratedWorks/Icons/Electrodes.png
+- Assets/IntegratedWorks/Icons/Automation.png
+- Assets/IntegratedWorks/Icons/CopperClean.png
+- Assets/IntegratedWorks/Icons/Clean.png
+- Assets/IntegratedWorks/Icons/Mill.png
+- Assets/IntegratedWorks/Icons/Storage.png
+Dependencies: []

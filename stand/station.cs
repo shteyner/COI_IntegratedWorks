@@ -86,9 +86,9 @@ public static partial class Sim {
         if (Environment.GetEnvironmentVariable("OLD") != null) return Old();
         var unl = Resolver.Resolve<UnlockedProtosDb>();
         if (Environment.GetEnvironmentVariable("DUMP") != null) return Dump();
-        string millId = Environment.GetEnvironmentVariable("MILL") ?? "SteelMill_Works";         // or MILL=SteelMill_CopperWorks
+        string millId = Environment.GetEnvironmentVariable("MILL") ?? "IntegratedWorks_Steel";         // or MILL=IntegratedWorks_Copper
         { var mp = db.Get<MachineProto>(new MachineProto.ID(millId)).Value; say("the mill can be built in the loaded save without research: " + mp.IsUnlocked + ", recipes unlocked " + mp.Recipes.AsEnumerable().Count(q => q.IsUnlocked)); }
-        { var all = db.All<MachineProto>().Where(q => q.Id.Value.StartsWith(Cu ? "SteelMill_CopperWorks" : "SteelMill_Works")).ToList(); say("kinds of the mill: " + all.Count + ", unlocked " + all.Count(q => q.IsUnlocked) + ", recipes unlocked " + all.Sum(q => q.Recipes.AsEnumerable().Count(w => w.IsUnlocked)) + ", in the toolbar " + string.Join(" ", db.All<MachineProto>().Where(q => q.Id.Value.StartsWith("SteelMill_") && q.Graphics.Categories.IsNotEmpty).Select(q => q.Id.Value))); }
+        { var all = db.All<MachineProto>().Where(q => q.Id.Value.StartsWith(Cu ? "IntegratedWorks_Copper" : "IntegratedWorks_Steel")).ToList(); say("kinds of the mill: " + all.Count + ", unlocked " + all.Count(q => q.IsUnlocked) + ", recipes unlocked " + all.Sum(q => q.Recipes.AsEnumerable().Count(w => w.IsUnlocked)) + ", in the toolbar " + string.Join(" ", db.All<MachineProto>().Where(q => q.Id.Value.StartsWith("IntegratedWorks_") && q.Graphics.Categories.IsNotEmpty).Select(q => q.Id.Value))); }
         foreach (var p in db.All<Proto>().ToList()) if (!unl.IsUnlocked(p)) try { unl.Unlock(p); } catch (Exception) { }
         var ter = Resolver.Resolve<Mafi.Core.Terrain.TerrainManager>();
         say("map " + ter.TerrainWidth + "x" + ter.TerrainHeight + ", trains in the save " + Resolver.Resolve<TrainsManager>().Trains.Count);
@@ -130,11 +130,11 @@ public static partial class Sim {
         if (Environment.GetEnvironmentVariable("PERF") != null) return Perf(mill, o, z, LEN, WID);
 
         // 2. station under the roof, placed by the mod itself with one command
-        var millMod = AppDomain.CurrentDomain.GetAssemblies().First(q => q.GetName().Name == "SteelMill");
-        var stations = Resolver.Resolve(millMod.GetType("SteelMill.MillStations", true));
+        var millMod = AppDomain.CurrentDomain.GetAssemblies().First(q => q.GetName().Name == "IntegratedWorks");
+        var stations = Resolver.Resolve(millMod.GetType("IntegratedWorks.MillStations", true));
         Func<Machine, int, int, int, string> act = (mm, action, module, product) => {
-            var ct = millMod.GetType("SteelMill.MillStationCmd", true).GetConstructors(All)[0];
-            var c = (Mafi.Core.Input.InputCommand<bool>)ct.Invoke(new object[] { mm.Id, Enum.ToObject(millMod.GetType("SteelMill.MillAction", true), action), module, product });
+            var ct = millMod.GetType("IntegratedWorks.MillStationCmd", true).GetConstructors(All)[0];
+            var c = (Mafi.Core.Input.InputCommand<bool>)ct.Invoke(new object[] { mm.Id, Enum.ToObject(millMod.GetType("IntegratedWorks.MillAction", true), action), module, product });
             cmd(c); return c.HasError ? c.ErrorMessage : "ok";
         };
         Func<Machine, int, TrainStationModule> moduleAt = (mm, i) => (TrainStationModule)stations.GetType().GetMethod("ModuleAt", All).Invoke(stations, new object[] { mm, i });
@@ -373,7 +373,7 @@ public static partial class Sim {
         Action<string> measure = name => {
             run(100); foreach (var q in modules) { var b = q.Buffer.ValueOrNull as ProductBuffer; if (b != null) b.RemoveAsMuchAs(b.Quantity); }
             var a = now(); long s = smoke(); var power = new HashSet<string>(); long t0 = loop.CurrentStep.Value; while (loop.CurrentStep.Value - t0 < 600) { step(); power.Add(mill.PowerRequired.ToString()); }
-            var b2 = now(); say(name + ": " + mill.CurrentState + ", order " + string.Join(">", mill.RecipesAssigned.AsEnumerable().Select(q => q.Id.Value.Replace("SteelMill_", ""))) + "; 60 s: " + string.Join(" ", raws.Concat(outs).Select((q, i) => q + " " + (b2[i] - a[i]))) + ", pollution " + (smoke() - s) + ", power " + string.Join("/", power));
+            var b2 = now(); say(name + ": " + mill.CurrentState + ", order " + string.Join(">", mill.RecipesAssigned.AsEnumerable().Select(q => q.Id.Value.Replace("IntegratedWorks_", ""))) + "; 60 s: " + string.Join(" ", raws.Concat(outs).Select((q, i) => q + " " + (b2[i] - a[i]))) + ", pollution " + (smoke() - s) + ", power " + string.Join("/", power));
         };
         Action<string, bool> stock2 = (p, full) => { foreach (var q in ins()) if (q.Product == pp(p)) { if (full) q.StoreAsMuchAs(q.UsableCapacity); else q.RemoveAsMuchAs(q.Quantity); } };
         var plain = (MachineProto)mill.Prototype; var clean = kind(1);
@@ -418,15 +418,15 @@ public static partial class Sim {
         return "STATION: " + string.Join("; ", parts);
     }
     static readonly string[] RAWS = { "IronOre", "IronOreCrushed", "IronScrap", "CopperOre", "CopperOreCrushed", "CopperScrap", "Sand", "Limestone", "Coal", "Graphite", "Sulfur", "Acid", "Water" }, OUTS = { "Steel", "Copper", "Slag", "SlagCrushed", "Sulfur", "Graphite" };
-    static readonly bool Cu = (Environment.GetEnvironmentVariable("MILL") ?? "").StartsWith("SteelMill_Copper");
+    static readonly bool Cu = (Environment.GetEnvironmentVariable("MILL") ?? "").StartsWith("IntegratedWorks_Copper");
     static ProductProto product(string p) { return db.Get<ProductProto>(new ProductProto.ID("Product_" + p)).Value; }
-    static MachineProto kind(int options) { return db.Get<MachineProto>(new MachineProto.ID((Cu ? "SteelMill_CopperWorks" : "SteelMill_Works") + (options == 0 ? "" : "_" + options))).Value; }
+    static MachineProto kind(int options) { return db.Get<MachineProto>(new MachineProto.ID((Cu ? "IntegratedWorks_Copper" : "IntegratedWorks_Steel") + (options == 0 ? "" : "_" + options))).Value; }
     static readonly string[] NAMES = { "cleaning", "electrodes", "arc", "heat", "cooling", "crushing", "automation", "acid", "storage" };
     static string names(int o) { return o == 0 ? "nothing" : string.Join("+", NAMES.Where((n, i) => (o >> i & 1) == 1)); }
     static bool possible(int o) { return (o & 3) != 2 && (Cu || (o & 128) == 0); }
     /// Everything about the steel mills, to compare two builds of the mod.
     static int Dump() {
-        foreach (var m in db.All<MachineProto>().Where(q => q.Id.Value.StartsWith("SteelMill_") && !q.Id.Value.StartsWith("SteelMill_Copper")).OrderBy(q => q.Id.Value)) {
+        foreach (var m in db.All<MachineProto>().Where(q => q.Id.Value.StartsWith("IntegratedWorks_") && !q.Id.Value.StartsWith("IntegratedWorks_Copper")).OrderBy(q => q.Id.Value)) {
             int o; if (int.TryParse(m.Id.Value.Split('_').Last(), out o) && o > 127) continue;
             say("DUMP " + m.Id + " " + m.ElectricityConsumed + " " + m.ComputingConsumed + " " + m.Costs.Workers + " " + m.Costs.Maintenance.MaintenancePerMonth + " " + m.Costs.Maintenance.Product.Id + " " + m.Costs.BaseConstructionCost + " tiles " + m.Layout.LayoutTiles.Length + " " + m.Graphics.IconPath
                 + " ports " + string.Join(" ", m.Ports.AsEnumerable().Select(q => q.Name + "" + q.RelativePosition + q.Shape.Id + q.Type)));
@@ -472,7 +472,7 @@ public static partial class Sim {
     static int CopperSystems(Machine mill, Func<Machine, int, TrainStationModule> moduleAt, Func<Machine, int, int, int, string> act) {
         var manager = (UpgradesManager)Resolver.Resolve<Mafi.Core.Entities.Static.IUpgradesManager>();
         Func<string> station = () => string.Join(" ", Enumerable.Range(0, 22).Select(i => moduleAt(mill, i)).GroupBy(m => (m.StoredProduct.HasValue ? m.StoredProduct.Value.Id.Value.Replace("Product_", "") : "NOTHING") + (m.IsForLoading ? " load" : " unload")).Select(g => g.Count() + " " + g.Key));
-        Func<string> what = () => mill.Prototype.Id.Value + " " + mill.ConstructionState + " " + mill.CurrentState + ", recipes " + string.Join(">", mill.RecipesAssigned.AsEnumerable().Select(q => q.Id.Value.Replace("SteelMill_", ""))) + ", ports joined " + string.Join("", mill.Ports.AsEnumerable().Where(q => q.IsConnected).Select(q => q.Name)) + " of " + mill.Ports.Length + ", behind " + string.Join(" ", mill.Prototype.Ports.AsEnumerable().Where(q => q.RelativePosition.Y > 20).Select(q => q.Name + "@" + (q.RelativePosition.X + 58) + q.Shape.Id + q.Type));
+        Func<string> what = () => mill.Prototype.Id.Value + " " + mill.ConstructionState + " " + mill.CurrentState + ", recipes " + string.Join(">", mill.RecipesAssigned.AsEnumerable().Select(q => q.Id.Value.Replace("IntegratedWorks_", ""))) + ", ports joined " + string.Join("", mill.Ports.AsEnumerable().Where(q => q.IsConnected).Select(q => q.Name)) + " of " + mill.Ports.Length + ", behind " + string.Join(" ", mill.Prototype.Ports.AsEnumerable().Where(q => q.RelativePosition.Y > 20).Select(q => q.Name + "@" + (q.RelativePosition.X + 58) + q.Shape.Id + q.Type));
         Action fill = () => { foreach (var q in ((System.Collections.IEnumerable)buffers(mill, "m_inputBuffers")).Cast<ProductBuffer>()) q.StoreAsMuchAs(q.UsableCapacity); };
         Action<int> turn = o => { var c = cmd(new ReplaceEntityCmd(mill, kind(o))); string why; manager.TryFinishUpgradeImmediately(mill, false, out why); for (int i = 0; i < 5; i++) step(); run(100);
             foreach (var m in Enumerable.Range(0, 22).Select(i => moduleAt(mill, i)).Where(q => !q.IsConstructed)) manager.TryFinishUpgradeImmediately(m, false, out why); run(20); fill(); run(150); say(names(o) + (c.HasError ? " ERROR " + c.ErrorMessage : "") + ": " + what()); say("   station " + station()); };
@@ -545,11 +545,11 @@ public static partial class Sim {
         // the statistics of the game: entries of its private type, made by hand, go through the mod
         { var view = AppDomain.CurrentDomain.GetAssemblies().First(q => q.GetName().Name == "Mafi.Unity").GetType("Mafi.Unity.Ui.Statistics.ProductRecipeBreakdownView", true); var field = view.GetField("m_recipesByProduct", All); var dict = Activator.CreateInstance(field.FieldType);
           var pair = field.FieldType.GetGenericArguments()[1]; var listT = pair.GetGenericArguments()[0]; var entryT = listT.GetGenericArguments()[0]; object l1 = Activator.CreateInstance(listT), l2 = Activator.CreateInstance(listT);
-          var machines = db.All<MachineProto>().Where(q => q.RecipeBindings.Count > 0 && (q.Id.Value.StartsWith("SteelMill_") || q.Id == Ids.Machines.ArcFurnace2)).ToList();
+          var machines = db.All<MachineProto>().Where(q => q.RecipeBindings.Count > 0 && (q.Id.Value.StartsWith("IntegratedWorks_") || q.Id == Ids.Machines.ArcFurnace2)).ToList();
           var add = listT.GetMethods().First(q => q.Name == "Add" && q.GetParameters().Length == 1 && q.GetParameters()[0].ParameterType == entryT);
           foreach (var q in machines) { add.Invoke(l1, new[] { Activator.CreateInstance(entryT, q, q.RecipeBindings[0], 1) }); add.Invoke(l2, new[] { Activator.CreateInstance(entryT, q, q.RecipeBindings[1], 1) }); }
           field.FieldType.GetMethods().First(q => q.Name == "Add" && q.GetParameters().Length == 2).Invoke(dict, new[] { product("Steel"), Activator.CreateInstance(pair, l1, l2) });
-          AppDomain.CurrentDomain.GetAssemblies().First(q => q.GetName().Name == "SteelMill").GetType("SteelMill.MillUi", true).GetMethod("CleanStatistics", All).Invoke(null, new[] { dict });
+          AppDomain.CurrentDomain.GetAssemblies().First(q => q.GetName().Name == "IntegratedWorks").GetType("IntegratedWorks.MillUi", true).GetMethod("CleanStatistics", All).Invoke(null, new[] { dict });
           say("lists of recipes: machines " + machines.Count + ", left " + string.Join(" ", ((System.Collections.IEnumerable)l1).Cast<object>().Concat(((System.Collections.IEnumerable)l2).Cast<object>()).Select(q => ((MachineProto)entryT.GetField("Machine").GetValue(q)).Id.Value))); }
         // a mill of the toolbar that is still being built takes a switch too
         var c2 = cmd(new CreateStaticEntityCmd(mill.Prototype.Id, mill.Transform)); say("a second one on the same place: " + (c2.HasError ? "refused" : "ALLOWED"));
@@ -565,17 +565,17 @@ public static partial class Sim {
     }
     /// A save made with an earlier version, the mill stands in it.
     static int Old() {
-        foreach (var m in em.GetAllEntitiesOfType<Machine>().Where(q => q.Prototype.Id.Value.StartsWith("SteelMill_")).ToList()) Pit(m, "after loading");
+        foreach (var m in em.GetAllEntitiesOfType<Machine>().Where(q => q.Prototype.Id.Value.StartsWith("IntegratedWorks_")).ToList()) Pit(m, "after loading");
         for (int i = 0; i < 100; i++) step();
-        foreach (var m in em.GetAllEntitiesOfType<Machine>().Where(q => q.Prototype.Id.Value.StartsWith("SteelMill_")).ToList()) Pit(m, "ten seconds later");
-        foreach (var m in em.GetAllEntitiesOfType<Machine>().Where(q => q.Prototype.Id.Value.StartsWith("SteelMill_"))) say("mill " + m.Transform + " " + m.ConstructionState + " " + m.CurrentState + ", ports joined " + m.Ports.AsEnumerable().Count(p => p.IsConnected) + " of " + m.Ports.Length + ", tiles " + m.OccupiedTiles.Length);
+        foreach (var m in em.GetAllEntitiesOfType<Machine>().Where(q => q.Prototype.Id.Value.StartsWith("IntegratedWorks_")).ToList()) Pit(m, "ten seconds later");
+        foreach (var m in em.GetAllEntitiesOfType<Machine>().Where(q => q.Prototype.Id.Value.StartsWith("IntegratedWorks_"))) say("mill " + m.Transform + " " + m.ConstructionState + " " + m.CurrentState + ", ports joined " + m.Ports.AsEnumerable().Count(p => p.IsConnected) + " of " + m.Ports.Length + ", tiles " + m.OccupiedTiles.Length);
         say("pieces of stations " + em.GetAllEntitiesOfType<IEntityWithTrainTrack>().Count());
-        foreach (var m in em.GetAllEntitiesOfType<Machine>().Where(q => q.Prototype.Id.Value.StartsWith("SteelMill_"))) say("stores " + string.Join(", ", ((System.Collections.IEnumerable)buffers(m, "m_inputBuffers")).Cast<object>().Concat(((System.Collections.IEnumerable)buffers(m, "m_outputBuffers")).Cast<object>()).Cast<IProductBufferReadOnly>().Select(q => q.Product.Id.Value + " " + q.Quantity + "/" + q.Capacity)) + "; " + Totals(m));
+        foreach (var m in em.GetAllEntitiesOfType<Machine>().Where(q => q.Prototype.Id.Value.StartsWith("IntegratedWorks_"))) say("stores " + string.Join(", ", ((System.Collections.IEnumerable)buffers(m, "m_inputBuffers")).Cast<object>().Concat(((System.Collections.IEnumerable)buffers(m, "m_outputBuffers")).Cast<object>()).Cast<IProductBufferReadOnly>().Select(q => q.Product.Id.Value + " " + q.Quantity + "/" + q.Capacity)) + "; " + Totals(m));
         Save("again"); say("saved again");
-        { var asm = AppDomain.CurrentDomain.GetAssemblies().First(q => q.GetName().Name == "SteelMill"); var st = Resolver.Resolve(asm.GetType("SteelMill.MillStations", true)); var m = em.GetAllEntitiesOfType<Machine>().First(q => q.Prototype.Id.Value.StartsWith("SteelMill_"));
+        { var asm = AppDomain.CurrentDomain.GetAssemblies().First(q => q.GetName().Name == "IntegratedWorks"); var st = Resolver.Resolve(asm.GetType("IntegratedWorks.MillStations", true)); var m = em.GetAllEntitiesOfType<Machine>().First(q => q.Prototype.Id.Value.StartsWith("IntegratedWorks_"));
           Func<string> look = () => { var ar = new object[] { m, 0, 0 }; st.GetType().GetMethod("Count", All).Invoke(st, ar); return ar[1] + " placed, " + ar[2] + " ready; " + string.Join(" ", em.GetAllEntitiesOfType<TrainStationModule>().GroupBy(q => q.StoredProduct.ValueOrNull + " " + q.Prototype.Id).Select(g => g.Count() + " " + g.Key)) + "; ports joined " + m.Ports.AsEnumerable().Count(q => q.IsConnected); };
           say("station " + look()); say("the button: " + (st.GetType().GetMethod("Build", All).Invoke(st, new object[] { m }) ?? "ok")); for (int i = 0; i < 300; i++) step(); say("station " + look()); }
-        var old = em.GetAllEntitiesOfType<Machine>().First(q => q.Prototype.Id.Value.StartsWith("SteelMill_"));
+        var old = em.GetAllEntitiesOfType<Machine>().First(q => q.Prototype.Id.Value.StartsWith("IntegratedWorks_"));
         constr.StartDeconstruction(old, false, EntityRemoveReason.Remove); for (int i = 0; i < 20; i++) step();
         say("demolished: mill gone " + old.IsDestroyed + " " + old.ConstructionState + ", pieces of the station " + string.Join(" ", em.GetAllEntitiesOfType<IEntityWithTrainTrack>().OfType<IStaticEntity>().GroupBy(q => q.ConstructionState).Select(g => g.Key + " " + g.Count())));
         return 0;

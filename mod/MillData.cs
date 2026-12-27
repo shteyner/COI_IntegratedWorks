@@ -17,7 +17,7 @@ using Mafi.Core.Products;
 using Mafi.Core.Prototypes;
 using Mafi.Localization;
 
-namespace SteelMill;
+namespace IntegratedWorks;
 
 /// <summary>
 /// The steel mill and the copper mill: each is one machine of 116 x 52 tiles with a hall over the rails and a yard behind it for what can be added, see
@@ -26,7 +26,7 @@ namespace SteelMill;
 /// </summary>
 internal sealed class MillData : IModData {
     /// <summary>The mill of the toolbar; with options a number follows, see <see cref="idOf"/>.</summary>
-    internal const string Works = "SteelMill_Works", CopperWorks = "SteelMill_CopperWorks";
+    internal const string Works = "IntegratedWorks_Steel", CopperWorks = "IntegratedWorks_Copper";
 
     /// <summary>
     /// Rows from the back to the front: the yard, the plant, seven rows that stay free for a vanilla station (one module is 5 x 7 tiles
@@ -94,7 +94,7 @@ internal sealed class MillData : IModData {
     private static string portsFor(int from, int to) => string.Concat(Enumerable.Range(from, to - from).Select(portName));
 
     /// <summary>The picture on a switch: concept/icon_options.py.</summary>
-    internal static string IconOf(MillOption option) => "Assets/SteelMill/Icons/" + (option == MillOption.Cleaning ? "Clean" : option.ToString()) + ".png";
+    internal static string IconOf(MillOption option) => "Assets/IntegratedWorks/Icons/" + (option == MillOption.Cleaning ? "Clean" : option.ToString()) + ".png";
 
     public void RegisterData(ProtoRegistrator registrator) {
         var tokens = new[] {
@@ -113,7 +113,7 @@ internal sealed class MillData : IModData {
                 MachineProto mill = build(registrator, tokens, kind, kw);
                 foreach (MillRun run in kind.Runs) addRecipe(registrator, mill, kind, run, kw);       // the player changes their order in the window
             }
-        Log.Info($"SteelMill: {MillKinds.Count} kinds of mills with {s_layouts.Count} layouts in {clock.ElapsedMilliseconds} ms");
+        Log.Info($"IntegratedWorks: {MillKinds.Count} kinds of mills with {s_layouts.Count} layouts in {clock.ElapsedMilliseconds} ms");
         s_layouts.Clear();
     }
 
@@ -122,7 +122,7 @@ internal sealed class MillData : IModData {
         bool crushes = kind.Has(MillOption.Crushing);
         int raw = RawModules(kind);
         string name = ((run & MillRun.Scrap) != 0 ? "Scrap" : "Ore") + ((run & MillRun.OnWater) != 0 ? "Water" : "");
-        var recipe = registrator.RecipeProtoBuilder.Start(new RecipeProto.ID("SteelMill_" + (kind.IsCopper ? "Copper" + name : name + "Works") + "_" + (int)kind.Options));
+        var recipe = registrator.RecipeProtoBuilder.Start(new RecipeProto.ID("IntegratedWorks_" + (kind.IsCopper ? "Copper" + name : name + "Works") + "_" + (int)kind.Options));
         foreach ((int quantity, ProductProto.ID product) in new[] {
             (flow.Ore, kind.IsCopper ? crushes ? Ids.Products.CopperOre : Ids.Products.CopperOreCrushed : crushes ? Ids.Products.IronOre : Ids.Products.IronOreCrushed),
             (flow.Scrap, kind.IsCopper ? Ids.Products.CopperScrap : Ids.Products.IronScrap), (flow.Limestone, Ids.Products.Limestone), (flow.Sand, Ids.Products.Sand), (flow.Coal, Ids.Products.Coal),
@@ -139,8 +139,8 @@ internal sealed class MillData : IModData {
     }
 
     /// <summary>
-    /// The game names a building after its id, "SteelMill_Works__name", and then refuses our translation: a string of a mod has to
-    /// start with "SteelMill.". The id cannot change, saves hold it, so the builder gets our own string instead.
+    /// The game names a building after its id, "IntegratedWorks_Steel__name", and then refuses our translation: a string of a mod has to
+    /// start with "IntegratedWorks.". The id cannot change, saves hold it, so the builder gets our own string instead.
     /// </summary>
     private static MachineProtoBuilder.MachineProtoBuilderStateBase start(ProtoRegistrator registrator, MillKind kind) {
         LocStr name = kind.IsCopper ? MillStrings.CopperName : MillStrings.WorksName;
@@ -228,8 +228,8 @@ internal sealed class MillData : IModData {
             .SetElectricityConsumption(kilowatts.Kw())
             .AddParticleParams(ParticlesParams.Loop(kind.Has(MillOption.Cleaning) ? CleanSmoke : Smoke))
             .UseAllRecipesAtStartOrAfterUnlock()
-            .SetPrefabPath("Assets/SteelMill/SteelMill.prefab")
-            .SetCustomIconPath("Assets/SteelMill/Icons/" + (kind.IsCopper ? "Copper" : "Mill") + (kind.Has(MillOption.Cleaning) ? "Clean" : "") + ".png");
+            .SetPrefabPath("Assets/IntegratedWorks/IntegratedWorks.prefab")
+            .SetCustomIconPath("Assets/IntegratedWorks/Icons/" + (kind.IsCopper ? "Copper" : "Mill") + (kind.Has(MillOption.Cleaning) ? "Clean" : "") + ".png");
         setLayout(state, tokens, createLayout(kind));
         if (kind.Has(MillOption.Cooling)) state = state.AddParticleParams(ParticlesParams.Loop(Steam));
         if (kind.Has(MillOption.Automation)) state = state.SetComputingConsumption(Computing.FromTFlops(Teraflops));

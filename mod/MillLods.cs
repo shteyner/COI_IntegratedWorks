@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Compiled twice, as MillPoses.cs.
-namespace SteelMill {
+namespace IntegratedWorks {
     /// <summary>
     /// The model for far away. The game does this for its own buildings from their names; ours is much longer, and Unity measures the distance to the middle, so
     /// the full model stays until a metre is four pixels: the near end of the mill is always complete.

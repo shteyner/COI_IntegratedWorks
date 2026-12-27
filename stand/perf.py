@@ -4,13 +4,13 @@ import shutil
 import subprocess
 import sys
 
-ROOT = "C:/work/COI_mods/SteelMill/"
+ROOT = "C:/work/COI_mods/IntegratedWorks/"
 PROJECT = "C:/Users/admin/Documents/kimi/Workspaces/Self/Captain-of-industry-modding/src/ExampleMod.Unity"
 UNITY = "C:/Program Files/Unity/Hub/Editor/6000.0.66f1/Editor/Unity.exe"
 script, log = PROJECT + "/Assets/Editor/PerfProbe.cs", ROOT + "concept/raw/perf.log"
 shutil.copy2(ROOT + "stand/PerfProbe.cs", script)
 try:
-    code = subprocess.run([UNITY, "-batchmode", "-quit", "-projectPath", PROJECT, "-executeMethod", "SteelMill.Editor.PerfProbe.Run", "-logFile", log],
+    code = subprocess.run([UNITY, "-batchmode", "-quit", "-projectPath", PROJECT, "-executeMethod", "IntegratedWorks.Editor.PerfProbe.Run", "-logFile", log],
                           env={**os.environ, "COI_ROOT": "C:/Program Files (x86)/Steam/steamapps/common/Captain of Industry", "PERF_OUT": ROOT + "concept/raw"}).returncode
 finally:
     for path in (script, script + ".meta"):

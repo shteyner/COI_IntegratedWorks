@@ -1,190 +1,190 @@
 [
 	[
-		"SteelMill.Stores",
+		"IntegratedWorks.Stores",
 		"Внутренний склад"
 	],
 	[
-		"SteelMill.Stores__tooltip",
+		"IntegratedWorks.Stores__tooltip",
 		"Что лежит в башнях, резервуарах и на складе продукции. Ж/Д станция учитывает эти запасы как свои, когда вызывает поезда."
 	],
 	[
-		"SteelMill.Station",
+		"IntegratedWorks.Station",
 		"Ж/Д станция"
 	],
 	[
-		"SteelMill.Station__tooltip",
+		"IntegratedWorks.Station__tooltip",
 		"Станция стоит под крышей завода. Все её модули сразу подключены и настроены, остаётся подвести рельсы к обоим концам цеха."
 	],
 	[
-		"SteelMill.Build",
+		"IntegratedWorks.Build",
 		"Построить станцию"
 	],
 	[
-		"SteelMill.Build__tooltip",
+		"IntegratedWorks.Build__tooltip",
 		"Ставит станцию, 22 модуля и рельсы под крышей: товары и направления уже заданы. Материалы привозят как для любого другого здания."
 	],
 	[
-		"SteelMill.Remove",
+		"IntegratedWorks.Remove",
 		"Снести станцию"
 	],
 	[
-		"SteelMill.Unload",
+		"IntegratedWorks.Unload",
 		"Разгрузка"
 	],
 	[
-		"SteelMill.Load",
+		"IntegratedWorks.Load",
 		"Погрузка"
 	],
 	[
-		"SteelMill.Module__tooltip",
+		"IntegratedWorks.Module__tooltip",
 		"Нажмите, чтобы сменить товар, который принимает этот модуль. Содержимое модуля пропадёт. Один вагон стоит у двух модулей."
 	],
 	[
-		"SteelMill.None",
+		"IntegratedWorks.None",
 		"Не построена"
 	],
 	[
-		"SteelMill.NoResearch",
+		"IntegratedWorks.NoResearch",
 		"Ж/Д станции ещё не исследованы"
 	],
 	[
-		"SteelMill.Parts",
+		"IntegratedWorks.Parts",
 		"Строится: {0} / {1}"
 	],
 	[
-		"SteelMill.Ready",
+		"IntegratedWorks.Ready",
 		"Готова"
 	],
 	[
-		"SteelMill.Works__name",
-		"Сталелитейный завод (прототип)"
+		"IntegratedWorks.Works__name",
+		"Сталелитейный завод"
 	],
 	[
-		"SteelMill.Works__desc",
+		"IntegratedWorks.Works__desc",
 		"Восемь полных линий под одной крышей: доменные печи, конвертеры, разливка и выработка кислорода, со складами для всего. Под крышей помещается Ж/Д станция. Железную руду нужно привозить дроблёной, либо добавить заводу собственное дробление: это одна из систем, которые можно в любой момент добавить в его окне. Место для них — двор позади завода."
 	],
 	[
-		"SteelMill.Systems",
+		"IntegratedWorks.Systems",
 		"Дополнительные системы"
 	],
 	[
-		"SteelMill.Systems__tooltip",
+		"IntegratedWorks.Systems__tooltip",
 		"Каждая кнопка строит систему или разбирает её. Пока везут материалы, завод работает. Запас товара, который заводу больше не нужен, пропадёт."
 	],
 	[
-		"SteelMill.SystemOn",
+		"IntegratedWorks.SystemOn",
 		"Построено"
 	],
 	[
-		"SteelMill.SystemComing",
+		"IntegratedWorks.SystemComing",
 		"Строится"
 	],
 	[
-		"SteelMill.SystemGoing",
+		"IntegratedWorks.SystemGoing",
 		"Разбирается"
 	],
 	[
-		"SteelMill.SystemOff",
+		"IntegratedWorks.SystemOff",
 		"Не построено"
 	],
 	[
-		"SteelMill.NeedsCleaning",
+		"IntegratedWorks.NeedsCleaning",
 		"Нужна газоочистка"
 	],
 	[
-		"SteelMill.Cleaning",
+		"IntegratedWorks.Cleaning",
 		"Газоочистка"
 	],
 	[
-		"SteelMill.Cleaning__tooltip",
+		"IntegratedWorks.Cleaning__tooltip",
 		"Рукавный фильтр и скруббер для выхлопа всех линий. Остаётся пятая часть загрязнения и извлекается сера. Нужно больше воды, электричества и рабочих."
 	],
 	[
-		"SteelMill.Electrodes",
+		"IntegratedWorks.Electrodes",
 		"Выпуск электродов"
 	],
 	[
-		"SteelMill.Electrodes__tooltip",
+		"IntegratedWorks.Electrodes__tooltip",
 		"Делает графит из углекислого газа, который остаётся после скруббера, поэтому загрязнения не остаётся совсем. Дуговые печи завода берут этот графит в первую очередь. Без газоочистки не работает."
 	],
 	[
-		"SteelMill.ArcFurnaces",
+		"IntegratedWorks.ArcFurnaces",
 		"Дуговые печи"
 	],
 	[
-		"SteelMill.ArcFurnaces__tooltip",
+		"IntegratedWorks.ArcFurnaces__tooltip",
 		"Восемь дуговых печей встают на место доменных. Уголь не нужен, выхлопа на треть меньше, но печам нужны 48 МВт, графит и больше воды. Угольные модули станции заменятся на модули для графита. На лом уходит меньше электричества, чем на руду."
 	],
 	[
-		"SteelMill.Heat",
+		"IntegratedWorks.Heat",
 		"Утилизация тепла"
 	],
 	[
-		"SteelMill.Heat__tooltip",
+		"IntegratedWorks.Heat__tooltip",
 		"Котёл на горячих газах и турбина покрывают около 6 МВт потребления завода, с дуговыми печами около 9 МВт. В общую сеть завод ничего не отдаёт."
 	],
 	[
-		"SteelMill.Cooling",
+		"IntegratedWorks.Cooling",
 		"Градирня"
 	],
 	[
-		"SteelMill.Cooling__tooltip",
+		"IntegratedWorks.Cooling__tooltip",
 		"Вода разливки и пар всех остальных систем идут по кругу через градирню: завод берёт только четверть воды."
 	],
 	[
-		"SteelMill.Crushing",
+		"IntegratedWorks.Crushing",
 		"Дробление руды"
 	],
 	[
-		"SteelMill.Crushing__tooltip",
+		"IntegratedWorks.Crushing__tooltip",
 		"Завод принимает обычную железную руду и дробит её сам. Без этой системы руду нужно привозить дроблёной. Модули станции с рудой переключатся сами. Потребляет 2 МВт, при работе на ломе не потребляет ничего."
 	],
 	[
-		"SteelMill.Automation",
+		"IntegratedWorks.Automation",
 		"Автоматизация"
 	],
 	[
-		"SteelMill.Automation__tooltip",
+		"IntegratedWorks.Automation__tooltip",
 		"Линиями управляют компьютеры: на 120 рабочих меньше за 60 терафлопс вычислений. Без вычислений завод стоит."
 	],
 	[
-		"SteelMill.CopperWorks__name",
-		"Медеплавильный завод (прототип)"
+		"IntegratedWorks.CopperWorks__name",
+		"Медеплавильный завод"
 	],
 	[
-		"SteelMill.CopperWorks__desc",
+		"IntegratedWorks.CopperWorks__desc",
 		"Восемь полных линий под одной крышей: печи, разливочные колёса и электролиз, со складами для всего. Под крышей помещается Ж/Д станция. Электролиз работает на кислоте или на воде, на воде меди получается на пятую часть меньше. Медную руду нужно привозить дроблёной, либо добавить заводу собственное дробление: это одна из систем, которые можно в любой момент добавить в его окне. Место для них — двор позади завода."
 	],
 	[
-		"SteelMill.ArcFurnacesCopper__tooltip",
+		"IntegratedWorks.ArcFurnacesCopper__tooltip",
 		"Восемь дуговых печей встают на место доменных. Уголь не нужен, выхлопа остаётся треть, но печам нужны 48 МВт, графит и вода. Угольные модули станции заменятся на модули для графита. На лом уходит меньше электричества, чем на руду."
 	],
 	[
-		"SteelMill.HeatCopper__tooltip",
+		"IntegratedWorks.HeatCopper__tooltip",
 		"Котёл на горячих газах и турбина покрывают около 3 МВт потребления завода, с дуговыми печами около 6 МВт. В общую сеть завод ничего не отдаёт."
 	],
 	[
-		"SteelMill.CoolingCopper__tooltip",
+		"IntegratedWorks.CoolingCopper__tooltip",
 		"Вода дуговых печей и газоочистки идёт по кругу через градирню: им нужна только четверть воды. Вода электролиза и кислоты расходуется полностью, поэтому без дуговых печей и газоочистки градирня бесполезна."
 	],
 	[
-		"SteelMill.CrushingCopper__tooltip",
+		"IntegratedWorks.CrushingCopper__tooltip",
 		"Завод принимает обычную медную руду и дробит её сам. Без этой системы руду нужно привозить дроблёной. Модули станции с рудой переключатся сами. Потребляет 2 МВт, при работе на ломе не потребляет ничего."
 	],
 	[
-		"SteelMill.Acid",
+		"IntegratedWorks.Acid",
 		"Кислота из серы"
 	],
 	[
-		"SteelMill.Acid__tooltip",
+		"IntegratedWorks.Acid__tooltip",
 		"Делает всю кислоту для электролиза из серы и воды. Сера из газоочистки идёт в дело первой. Один модуль станции переключится на серу, а модуль кислоты — на воду."
 	],
 	[
-		"SteelMill.Storage",
+		"IntegratedWorks.Storage",
 		"Расширенное хранилище"
 	],
 	[
-		"SteelMill.Storage__tooltip",
+		"IntegratedWorks.Storage__tooltip",
 		"Башни руды и шлака и цех готовой продукции становятся выше: по 6000 каждого товара вместо 3000. Остальные запасы не меняются."
 	]
 ]
