@@ -85,10 +85,10 @@ public static partial class Sim {
         s_loop.SetSimPause(false); step();
         if (Environment.GetEnvironmentVariable("OLD") != null) return Old();
         var unl = Resolver.Resolve<UnlockedProtosDb>();
-        string millId = Environment.GetEnvironmentVariable("MILL") ?? "SteelMill_Works";         // MILL=SteelMill_Mill: the first version
+        if (Environment.GetEnvironmentVariable("DUMP") != null) return Dump();
+        string millId = Environment.GetEnvironmentVariable("MILL") ?? "SteelMill_Works";         // or MILL=SteelMill_CopperWorks
         { var mp = db.Get<MachineProto>(new MachineProto.ID(millId)).Value; say("the mill can be built in the loaded save without research: " + mp.IsUnlocked + ", recipes unlocked " + mp.Recipes.AsEnumerable().Count(q => q.IsUnlocked)); }
-        { var all = db.All<MachineProto>().Where(q => q.Id.Value.StartsWith("SteelMill_Works")).ToList(); say("kinds of the mill: " + all.Count + ", unlocked " + all.Count(q => q.IsUnlocked) + ", recipes unlocked " + all.Sum(q => q.Recipes.AsEnumerable().Count(w => w.IsUnlocked)) + ", in the toolbar " + string.Join(" ", db.All<MachineProto>().Where(q => q.Id.Value.StartsWith("SteelMill_") && q.Graphics.Categories.IsNotEmpty).Select(q => q.Id.Value))); }
-        { var cp = db.Get<MachineProto>(new MachineProto.ID("SteelMill_MillClean")).Value; say("the clean mill in the loaded save without research: unlocked " + cp.IsUnlocked + ", available " + cp.IsAvailable + ", recipes unlocked " + cp.Recipes.AsEnumerable().Count(q => q.IsUnlocked)); }
+        { var all = db.All<MachineProto>().Where(q => q.Id.Value.StartsWith(Cu ? "SteelMill_CopperWorks" : "SteelMill_Works")).ToList(); say("kinds of the mill: " + all.Count + ", unlocked " + all.Count(q => q.IsUnlocked) + ", recipes unlocked " + all.Sum(q => q.Recipes.AsEnumerable().Count(w => w.IsUnlocked)) + ", in the toolbar " + string.Join(" ", db.All<MachineProto>().Where(q => q.Id.Value.StartsWith("SteelMill_") && q.Graphics.Categories.IsNotEmpty).Select(q => q.Id.Value))); }
         foreach (var p in db.All<Proto>().ToList()) if (!unl.IsUnlocked(p)) try { unl.Unlock(p); } catch (Exception) { }
         var ter = Resolver.Resolve<Mafi.Core.Terrain.TerrainManager>();
         say("map " + ter.TerrainWidth + "x" + ter.TerrainHeight + ", trains in the save " + Resolver.Resolve<TrainsManager>().Trains.Count);
@@ -146,6 +146,8 @@ public static partial class Sim {
         if (Environment.GetEnvironmentVariable("WORK") != null) return Work(mill, millAt);
         if (Environment.GetEnvironmentVariable("UPGRADE") != null) return Upgrade(mill);
         if (Environment.GetEnvironmentVariable("SCRAP") != null) return Scrap(mill, moduleAt);
+        if (Environment.GetEnvironmentVariable("STORAGE") != null) { free(true); insta(false); Storage(mill, int.Parse(Environment.GetEnvironmentVariable("KIND") ?? "0")); return 0; }
+        if (Environment.GetEnvironmentVariable("SYSTEMS") != null && Cu) return CopperSystems(mill, moduleAt, act);
         if (Environment.GetEnvironmentVariable("SYSTEMS") != null) return Systems(mill, millAt, moduleAt, act);
         if (Environment.GetEnvironmentVariable("NUMBERS") != null) return Numbers(mill);
         if (Environment.GetEnvironmentVariable("ELEC") != null) return Electric(mill, millAt, z, count, act, finish);
@@ -305,7 +307,7 @@ public static partial class Sim {
         };
         if (Environment.GetEnvironmentVariable("UPGRADE") == "2") insta(false);          // materials have to be brought
         fill(); run(600); say("before: " + what());
-        var clean = db.Get<MachineProto>(new MachineProto.ID("SteelMill_MillClean")).Value; var plain = mill.Prototype;
+        var clean = kind(1); var plain = mill.Prototype;
         say("clean one: unlocked " + clean.IsUnlocked + ", power " + clean.ElectricityConsumed + ", workers " + clean.Costs.Workers + ", maintenance " + clean.Costs.Maintenance.MaintenancePerMonth + ", price " + clean.Costs.BaseConstructionCost);
         if (Environment.GetEnvironmentVariable("UPGRADE") == "2") {                      // the button pressed twice: called off with the kind it is now
             cmd(new ReplaceEntityCmd(mill, clean)); run(24); var c2 = mill.ConstructionState; var off = cmd(new ReplaceEntityCmd(mill, (MachineProto)mill.Prototype)); run(24);
@@ -316,10 +318,14 @@ public static partial class Sim {
         fill(); run(100); int r0 = raw("IronOre"), l0 = raw("Limestone"), c0 = raw("Coal"), w0 = raw("Water"), s0 = all("Steel"), g0 = all("Slag"), u0 = all("Sulfur"); long a0 = smoke();
         run(600); say("60 s of work: ore " + (r0 - raw("IronOre")) + ", limestone " + (l0 - raw("Limestone")) + ", coal " + (c0 - raw("Coal")) + ", water " + (w0 - raw("Water")) + " -> steel " + (all("Steel") - s0) + ", slag " + (all("Slag") - g0) + ", sulfur " + (all("Sulfur") - u0) + ", pollution " + (smoke() - a0));
         foreach (var q in ((System.Collections.IEnumerable)buffers(mill, "m_outputBuffers")).Cast<Machine.MachineOutputBuffer>()) say("   " + q.Product.Id.Value + " " + q.Quantity + "/" + q.Capacity + ", trucks may take it: " + q.IsRegisteredToLogistics + " (" + mill.LogisticsOutputMode + ")");
-        say(Totals(mill)); Save("clean");
+        say(Totals(mill)); Save("clean" + (Cu ? "_cu" : ""));
         var helper = Resolver.Resolve<EntitiesCloneConfigHelper>(); var cfg = helper.CreateConfigFrom(mill);
         turn(plain); say("back: " + what()); say(Totals(mill));
         mill.ApplyConfig(cfg); step(); say("settings of a clean mill copied: " + what());
+        foreach (int from in new[] { 1, 256 }) {                                         // another order, and one recipe only
+            turn(kind(from)); var list = mill.RecipesAssigned.AsEnumerable().ToList(); mill.ClearAssignedRecipes(); mill.AssignRecipes(from == 1 ? list.AsEnumerable().Reverse() : list.Skip(1).Take(1)); step(); var other = helper.CreateConfigFrom(mill); string was = string.Join(">", mill.RecipesAssigned.AsEnumerable().Select(q => q.Id.Value));
+            turn(plain); mill.ClearAssignedRecipes(); mill.AssignRecipes(plain.Recipes.AsEnumerable()); fill(); step(); mill.ApplyConfig(other); step(); say("settings copied: " + was + " -> " + what());
+        }
         return 0;
     }
     /// The wires over the station: rails outside, then "electrify" on everything; where do the poles stand under the roof?
@@ -370,7 +376,7 @@ public static partial class Sim {
             var b2 = now(); say(name + ": " + mill.CurrentState + ", order " + string.Join(">", mill.RecipesAssigned.AsEnumerable().Select(q => q.Id.Value.Replace("SteelMill_", ""))) + "; 60 s: " + string.Join(" ", raws.Concat(outs).Select((q, i) => q + " " + (b2[i] - a[i]))) + ", pollution " + (smoke() - s) + ", power " + string.Join("/", power));
         };
         Action<string, bool> stock2 = (p, full) => { foreach (var q in ins()) if (q.Product == pp(p)) { if (full) q.StoreAsMuchAs(q.UsableCapacity); else q.RemoveAsMuchAs(q.Quantity); } };
-        var plain = (MachineProto)mill.Prototype; var clean = db.Get<MachineProto>(new MachineProto.ID("SteelMill_MillClean")).Value;
+        var plain = (MachineProto)mill.Prototype; var clean = kind(1);
         foreach (var to in new[] { plain, clean }) {
             if (mill.Prototype != to) { var c = cmd(new ReplaceEntityCmd(mill, to)); step(); step(); say("-> " + mill.Prototype.Id + (c.HasError ? " " + c.ErrorMessage : "") + ", order kept: " + string.Join(">", mill.RecipesAssigned.AsEnumerable().Select(q => q.Id.Value))); mill.ReorderRecipe(1, 0); }
             foreach (var q in raws) stock2(q, true); measure("both are there");
@@ -411,12 +417,73 @@ public static partial class Sim {
         }
         return "STATION: " + string.Join("; ", parts);
     }
-    static readonly string[] RAWS = { "IronOre", "IronOreCrushed", "IronScrap", "Limestone", "Coal", "Graphite", "Water" }, OUTS = { "Steel", "Slag", "SlagCrushed", "Sulfur", "Graphite" };
+    static readonly string[] RAWS = { "IronOre", "IronOreCrushed", "IronScrap", "CopperOre", "CopperOreCrushed", "CopperScrap", "Sand", "Limestone", "Coal", "Graphite", "Sulfur", "Acid", "Water" }, OUTS = { "Steel", "Copper", "Slag", "SlagCrushed", "Sulfur", "Graphite" };
+    static readonly bool Cu = (Environment.GetEnvironmentVariable("MILL") ?? "").StartsWith("SteelMill_Copper");
     static ProductProto product(string p) { return db.Get<ProductProto>(new ProductProto.ID("Product_" + p)).Value; }
-    static MachineProto kind(int options) { return db.Get<MachineProto>(new MachineProto.ID("SteelMill_Works" + (options == 0 ? "" : "_" + options))).Value; }
-    static readonly string[] NAMES = { "cleaning", "electrodes", "arc", "heat", "cooling", "crushing", "automation" };
+    static MachineProto kind(int options) { return db.Get<MachineProto>(new MachineProto.ID((Cu ? "SteelMill_CopperWorks" : "SteelMill_Works") + (options == 0 ? "" : "_" + options))).Value; }
+    static readonly string[] NAMES = { "cleaning", "electrodes", "arc", "heat", "cooling", "crushing", "automation", "acid", "storage" };
     static string names(int o) { return o == 0 ? "nothing" : string.Join("+", NAMES.Where((n, i) => (o >> i & 1) == 1)); }
-    static bool possible(int o) { return (o & 3) != 2; }
+    static bool possible(int o) { return (o & 3) != 2 && (Cu || (o & 128) == 0); }
+    /// Everything about the steel mills, to compare two builds of the mod.
+    static int Dump() {
+        foreach (var m in db.All<MachineProto>().Where(q => q.Id.Value.StartsWith("SteelMill_") && !q.Id.Value.StartsWith("SteelMill_Copper")).OrderBy(q => q.Id.Value)) {
+            int o; if (int.TryParse(m.Id.Value.Split('_').Last(), out o) && o > 127) continue;
+            say("DUMP " + m.Id + " " + m.ElectricityConsumed + " " + m.ComputingConsumed + " " + m.Costs.Workers + " " + m.Costs.Maintenance.MaintenancePerMonth + " " + m.Costs.Maintenance.Product.Id + " " + m.Costs.BaseConstructionCost + " tiles " + m.Layout.LayoutTiles.Length + " " + m.Graphics.IconPath
+                + " ports " + string.Join(" ", m.Ports.AsEnumerable().Select(q => q.Name + "" + q.RelativePosition + q.Shape.Id + q.Type)));
+            foreach (var r in m.Recipes.AsEnumerable()) say("DUMP   " + r.Id + ": " + string.Join(" ", r.AllInputs.AsEnumerable().Select(q => q.Quantity + q.Product.Id.Value)) + " -> " + string.Join(" ", r.AllOutputs.AsEnumerable().Select(q => q.Quantity + q.Product.Id.Value)) + " " + r.PowerMultiplier);
+        }
+        return 0;
+    }
+    static RecipeProto vanilla(string id) { return db.Get<RecipeProto>(new RecipeProto.ID(id)).Value; }
+    /// The copper chain once more, straight from the recipes of the game: what 60 s have to take and give without heat recovery and cooling.
+    static string Theory(int o, RecipeProto r) {
+        var sum = new Dictionary<string, double>(); Func<string, double> has = p => { double v; return sum.TryGetValue(p, out v) ? v : 0; };
+        Action<RecipeProto, double> work = (q, n) => { foreach (var i in q.AllInputs.AsEnumerable()) sum[i.Product.Id.Value.Replace("Product_", "")] = has(i.Product.Id.Value.Replace("Product_", "")) - n * i.Quantity.Value; foreach (var i in q.AllOutputs.AsEnumerable()) sum[i.Product.Id.Value.Replace("Product_", "")] = has(i.Product.Id.Value.Replace("Product_", "")) + n * i.Quantity.Value; };
+        Func<MachineProto.ID, string, string, RecipeProto> find = (m, i, u) => db.Get<MachineProto>(m).Value.Recipes.AsEnumerable().First(q => q.AllInputs.AsEnumerable().Any(w => w.Product == product(i)) && q.AllOutputs.AsEnumerable().Any(w => w.Product == product(u)));
+        bool scrap = r.AllInputs.AsEnumerable().Any(q => q.Product == product("CopperScrap")), acid = (o & 128) != 0 || r.AllInputs.AsEnumerable().Any(q => q.Product == product("Acid"));
+        var f = find((o & 4) != 0 ? Ids.Machines.ArcFurnace2 : Ids.Machines.SmeltingFurnaceT2, scrap ? "CopperScrap" : "CopperOreCrushed", "MoltenCopper");
+        double melt = f.AllOutputs.AsEnumerable().First(q => q.Product == product("MoltenCopper")).Quantity.Value; work(f, 384 / melt);
+        var c = find(Ids.Machines.CasterT2, "MoltenCopper", "ImpureCopper"); work(c, 384.0 / c.AllInputs.AsEnumerable().First(q => q.Product == product("MoltenCopper")).Quantity.Value);
+        var e = find(Ids.Machines.CopperElectrolysis, acid ? "Acid" : "Water", "Copper"); work(e, 24);
+        if ((o & 128) != 0) { var x = find(Ids.Machines.IndustrialMixerT2, "Sulfur", "Acid"); work(x, -has("Acid") / x.AllOutputs.AsEnumerable().First(q => q.Product == product("Acid")).Quantity.Value); }
+        double air = has("Exhaust") / 2;
+        if ((o & 1) != 0) { double n = has("Exhaust") / 160; sum["Water"] = has("Water") - 16 * n; sum["Sulfur"] = has("Sulfur") + 4 * n; air = 16 * n; if ((o & 2) != 0) { sum["Graphite"] = has("Graphite") + 64 * n / 24; air = 0; } }
+        sum["PollutedAir"] = air; string bad = "";
+        foreach (var p in new[] { "CopperScrap", "Sand", "Limestone", "Coal", "Graphite", "Sulfur", "Acid", "Water", "Copper", "Slag", "PollutedAir" }) {
+            if (p == "Water" && (o & 16) != 0) continue;
+            double got = 2 * (r.AllOutputs.AsEnumerable().Where(q => q.Product.Id.Value.EndsWith("_" + p)).Sum(q => (double)q.Quantity.Value) - r.AllInputs.AsEnumerable().Where(q => q.Product == product(p)).Sum(q => (double)q.Quantity.Value));
+            if (Math.Abs(got - has(p)) > (p == "Limestone" || p == "Slag" ? 2 : 1.01)) bad += " " + p + " " + got + ", the game " + has(p).ToString("0.0");
+        }
+        foreach (var p in new[] { "MoltenCopper", "ImpureCopper" }) if (Math.Abs(has(p)) > 0.01) bad += " left " + p + " " + has(p);
+        return bad;
+    }
+    /// Extended storage: rooms, price, and what happens to a full store when it is taken down.
+    static void Storage(Machine mill, int o) {
+        Func<string, Mafi.Collections.Lyst<ProductBuffer>> none = null; var manager = (UpgradesManager)Resolver.Resolve<Mafi.Core.Entities.Static.IUpgradesManager>();
+        Func<string> rooms = () => string.Join(", ", ((System.Collections.IEnumerable)buffers(mill, "m_inputBuffers")).Cast<object>().Concat(((System.Collections.IEnumerable)buffers(mill, "m_outputBuffers")).Cast<object>()).Cast<IProductBufferReadOnly>().Select(q => q.Product.Id.Value.Replace("Product_", "") + " " + q.Quantity + "/" + q.Capacity));
+        Action finish = () => { string why; manager.TryFinishUpgradeImmediately(mill, false, out why); for (int i = 0; i < 5; i++) step(); };
+        Action fill = () => { foreach (var n in new[] { "m_inputBuffers", "m_outputBuffers" }) foreach (var q in ((System.Collections.IEnumerable)buffers(mill, n)).Cast<ProductBuffer>()) q.StoreAsMuchAs(q.UsableCapacity); };
+        if (mill.Prototype != kind(o)) { cmd(new ReplaceEntityCmd(mill, kind(o))); finish(); } fill(); say("STORAGE before: " + mill.Prototype.Id + ": " + rooms());
+        cmd(new ReplaceEntityCmd(mill, kind(o | 256))); OngoingReplacementData d; if (manager.TryGetPendingUpgrade(mill, out d)) say("   price " + string.Join(", ", d.State.Buffers.AsEnumerable().Select(q => q.Capacity + " " + q.Product.Id.Value)));
+        finish(); say("   built: " + mill.Prototype.Id + ": " + rooms()); fill(); say("   filled: " + rooms()); say("   " + Totals(mill)); Save("storage" + (Cu ? "_cu" : ""));
+        cmd(new ReplaceEntityCmd(mill, kind(o))); finish(); say("   taken down: " + mill.Prototype.Id + " " + mill.CurrentState + ": " + rooms()); run(300); say("   30 s later: " + mill.CurrentState + ": " + rooms());
+    }
+    /// The switches of a copper mill and its station.
+    static int CopperSystems(Machine mill, Func<Machine, int, TrainStationModule> moduleAt, Func<Machine, int, int, int, string> act) {
+        var manager = (UpgradesManager)Resolver.Resolve<Mafi.Core.Entities.Static.IUpgradesManager>();
+        Func<string> station = () => string.Join(" ", Enumerable.Range(0, 22).Select(i => moduleAt(mill, i)).GroupBy(m => (m.StoredProduct.HasValue ? m.StoredProduct.Value.Id.Value.Replace("Product_", "") : "NOTHING") + (m.IsForLoading ? " load" : " unload")).Select(g => g.Count() + " " + g.Key));
+        Func<string> what = () => mill.Prototype.Id.Value + " " + mill.ConstructionState + " " + mill.CurrentState + ", recipes " + string.Join(">", mill.RecipesAssigned.AsEnumerable().Select(q => q.Id.Value.Replace("SteelMill_", ""))) + ", ports joined " + string.Join("", mill.Ports.AsEnumerable().Where(q => q.IsConnected).Select(q => q.Name)) + " of " + mill.Ports.Length + ", behind " + string.Join(" ", mill.Prototype.Ports.AsEnumerable().Where(q => q.RelativePosition.Y > 20).Select(q => q.Name + "@" + (q.RelativePosition.X + 58) + q.Shape.Id + q.Type));
+        Action fill = () => { foreach (var q in ((System.Collections.IEnumerable)buffers(mill, "m_inputBuffers")).Cast<ProductBuffer>()) q.StoreAsMuchAs(q.UsableCapacity); };
+        Action<int> turn = o => { var c = cmd(new ReplaceEntityCmd(mill, kind(o))); string why; manager.TryFinishUpgradeImmediately(mill, false, out why); for (int i = 0; i < 5; i++) step(); run(100);
+            foreach (var m in Enumerable.Range(0, 22).Select(i => moduleAt(mill, i)).Where(q => !q.IsConstructed)) manager.TryFinishUpgradeImmediately(m, false, out why); run(20); fill(); run(150); say(names(o) + (c.HasError ? " ERROR " + c.ErrorMessage : "") + ": " + what()); say("   station " + station()); };
+        free(true); insta(false); fill(); run(200); say("new: " + what()); say("   station " + station());
+        turn(128); turn(128 | 1); turn(1); turn(0); turn(4); turn(4 | 128 | 1); turn(4 | 2 | 1 | 16);
+        say("module 12 on water: " + act(mill, 2, 12, 15) + "; " + station()); turn(4 | 128); say("acid where it is made: " + act(mill, 2, 12, 14)); turn(4);
+        turn(511); turn(0); say("module 9 limestone without cleaning: " + act(mill, 2, 9, 2) + ", iron ore: " + act(mill, 2, 0, 0) + "; " + station()); say("the button puts it right: " + act(mill, 0, 0, 0) + "; " + station());
+        // acid runs out: water takes over
+        foreach (var q in ((System.Collections.IEnumerable)buffers(mill, "m_inputBuffers")).Cast<ProductBuffer>()) if (q.Product == product("Acid")) q.RemoveAsMuchAs(q.Quantity);
+        run(600); say("without acid: " + mill.CurrentState + ", works on " + mill.LastRecipeInProgress); say(Totals(mill)); Save("copper"); Storage(mill, 0); return 0;
+    }
     static void free(bool computing) {
         cheat(Resolver.Resolve<Mafi.Core.Factory.ElectricPower.ElectricityManager>(), "Cheat_IgnoreMissingPower", true);
         cheat(Resolver.Resolve<Mafi.Core.Population.WorkersManager>(), "Cheat_IgnoreMissingWorkers", true);
@@ -430,13 +497,16 @@ public static partial class Sim {
         free(true); int part = int.Parse(Environment.GetEnvironmentVariable("NUMBERS")), done = 0, wrong = 0;
         var air = Resolver.Resolve<Mafi.Core.Environment.AirPollutionManager>(); var modules = em.GetAllEntitiesOfType<TrainStationModule>().ToList();
         Func<long> smoke = () => (long)Convert.ToDouble(air.Stats.GetType().BaseType.GetProperties(All).First(q => q.Name == "Lifetime").GetValue(air.Stats, null).ToString());
-        for (int o = 0; o < 128; o++) {
-            if (!possible(o) || (o & 63) % 4 != part && part >= 0) continue;
+        if (Cu) { int seen = 0, off = 0; for (int o = 0; o < 512; o++) if (possible(o)) foreach (var q in kind(o).Recipes.AsEnumerable()) { seen++; string bad = Theory(o, q); if (bad != "") { off++; if (off < 12) say("NOT AS IN THE GAME " + q.Id + bad); } } say("recipes against those of the game " + seen + ", not the same " + off); }
+        int parts = int.Parse(Environment.GetEnvironmentVariable("PARTS") ?? "4"), at = 0;
+        for (int o = 0; o < 512; o++) {
+            if (!possible(o) || (o & 256) != 0 && (o & 63) != 0) continue; if (at++ % parts != part && part >= 0) continue;
             var to = kind(o); if (mill.Prototype != to) { var c = cmd(new ReplaceEntityCmd(mill, to)); step(); step(); if (mill.Prototype != to) { say(names(o) + ": NOT TURNED " + c.ErrorMessage); wrong++; continue; } }
-            if (mill.RecipesAssigned.Count != 2) { say(names(o) + ": recipes " + mill.RecipesAssigned.Count); wrong++; }
-            for (int k = 0; k < 2; k++) {
-                var recipe = to.Recipes[k]; bool scrap = recipe.AllInputs.AsEnumerable().Any(q => q.Product.Id == Ids.Products.IronScrap); if (scrap != (k == 1)) say("ORDER of recipes");
-                foreach (var q in ((System.Collections.IEnumerable)buffers(mill, "m_inputBuffers")).Cast<ProductBuffer>()) if (scrap ? q.Product == product("IronOre") || q.Product == product("IronOreCrushed") : q.Product == product("IronScrap")) q.RemoveAsMuchAs(q.Quantity); else q.StoreAsMuchAs(q.UsableCapacity);
+            int n = Cu && (o & 128) == 0 ? 4 : 2; if (to.Recipes.Count != n) { say(names(o) + ": recipes " + to.Recipes.Count); wrong++; }
+            mill.AssignRecipes(to.Recipes.AsEnumerable()); if (mill.RecipesAssigned.Count != n) { say(names(o) + ": recipes assigned " + mill.RecipesAssigned.Count); wrong++; }
+            for (int k = 0; k < n; k++) {
+                var recipe = to.Recipes[k]; bool scrap = recipe.AllInputs.AsEnumerable().Any(q => q.Product.Id == Ids.Products.IronScrap || q.Product.Id == Ids.Products.CopperScrap); if (scrap != (k % 2 == 1)) say("ORDER of recipes");
+                foreach (var q in ((System.Collections.IEnumerable)buffers(mill, "m_inputBuffers")).Cast<ProductBuffer>()) if (!recipe.AllInputs.AsEnumerable().Any(w => w.Product == q.Product)) q.RemoveAsMuchAs(q.Quantity); else q.StoreAsMuchAs(q.UsableCapacity);
                 run(330); foreach (var q in modules) { var b = q.Buffer.ValueOrNull as ProductBuffer; if (b != null) b.RemoveAsMuchAs(b.Quantity); }
                 foreach (var q in ((System.Collections.IEnumerable)buffers(mill, "m_outputBuffers")).Cast<ProductBuffer>()) q.RemoveAsMuchAs(q.Quantity);
                 Func<Dictionary<string, long>> now = () => { var d = new Dictionary<string, long>(); foreach (var p in RAWS) d["in " + p] = mill.GetInputQuantityFor(product(p)).Value; foreach (var p in OUTS) d["out " + p] = mill.GetOutputQuantityFor(product(p)).Value + modules.Where(m => m.StoredProduct.HasValue && m.StoredProduct.Value == product(p) && m.IsForLoading).Sum(m => m.CurrentQuantity.Value); d["out PollutedAir"] = smoke(); return d; };
@@ -444,8 +514,8 @@ public static partial class Sim {
                 var b2 = now(); string bad = "";
                 foreach (var p in RAWS) { long want = -2 * recipe.AllInputs.AsEnumerable().Where(q => q.Product == product(p)).Sum(q => (long)q.Quantity.Value), got = b2["in " + p] - a["in " + p]; if (want != got) bad += " in " + p + " " + got + " instead of " + want; }
                 foreach (var p in OUTS.Concat(new[] { "PollutedAir" })) { long want = 2 * recipe.AllOutputs.AsEnumerable().Where(q => q.Product.Id.Value.EndsWith("_" + p)).Sum(q => (long)q.Quantity.Value), got = b2["out " + p] - a["out " + p]; if (want != got) bad += " out " + p + " " + got + " instead of " + want; }
-                done++; if (bad != "" || mill.CurrentState != Machine.State.Working) { wrong++; say("WRONG " + names(o) + (scrap ? " scrap" : " ore") + ": " + mill.CurrentState + bad); }
-                if ((o & o - 1) == 0 || o == 3 || o == 7 || o == 127 || o == 63 || o == 12 || o == 11) say(names(o) + ": " + per60(recipe) + ", power " + string.Join("/", power) + (scrap ? "" : ", workers " + to.Costs.Workers + ", maintenance " + to.Costs.Maintenance.MaintenancePerMonth + " " + to.Costs.Maintenance.Product.Id + ", computing " + to.ComputingConsumed + ", price " + to.Costs.BaseConstructionCost
+                done++; if (bad != "" || mill.CurrentState != Machine.State.Working) { wrong++; say("WRONG " + names(o) + " " + recipe.Id + ": " + mill.CurrentState + bad); }
+                if ((o & o - 1) == 0 || o == 3 || o == 7 || o == 127 || o == 63 || o == 12 || o == 11 || o == 129 || o == 132) say(names(o) + ": " + per60(recipe) + ", power " + string.Join("/", power) + (scrap ? "" : ", workers " + to.Costs.Workers + ", maintenance " + to.Costs.Maintenance.MaintenancePerMonth + " " + to.Costs.Maintenance.Product.Id + ", computing " + to.ComputingConsumed + ", price " + to.Costs.BaseConstructionCost
                     + ", ports behind " + string.Join(" ", to.Ports.AsEnumerable().Where(q => q.RelativePosition.Y > 20).Select(q => q.Name + "@" + (q.RelativePosition.X + 58)))));
             }
         }

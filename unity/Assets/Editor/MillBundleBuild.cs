@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace SteelMill.Editor {
-    /// <summary>MillExport/mill.bin (concept/export_mill.py) -> prefab and bundle. Materials "SM_name" only carry textures.</summary>
+    /// <summary>MillExport/mill.bin and mill_copper.bin (concept/export_mill.py) -> prefab and bundle. Materials "SM_name" only carry textures.</summary>
     public static class MillBundleBuild {
         private const string Dir = "Assets/SteelMill", Bundle = "steel_mill";
         private static readonly Dictionary<string, Material> s_materials = new Dictionary<string, Material>();
@@ -29,21 +29,36 @@ namespace SteelMill.Editor {
                 imp.maxTextureSize = 512;                                   // as most buildings of the game; 1024 took four times the memory
                 imp.SaveAndReimport();
             }
-            // one prefab: the mill with a yard; for a mill of the first version the mod takes the yard away and moves the rest back
-            GameObject all = Read();
-            foreach (Transform part in all.transform) part.localPosition = new Vector3(0f, 0f, -Shift);
+            // one prefab: the footprint has the yard in it, the model comes from Blender without
+            GameObject all = Read("mill.bin", ""), copper = Read("mill_copper.bin", "_cu");
+            foreach (GameObject mill in new[] { all, copper })
+                foreach (Transform part in mill.transform) part.localPosition = new Vector3(0f, 0f, -Shift);
+            Transform[] own = copper.transform.Cast<Transform>().ToArray();
+            Share(all, copper);
+            all.SetActive(false);
+            copper.SetActive(false);
+            // pictures: nothing added, everything added; the mod takes away the parts a mill does not have
+            foreach ((GameObject mill, string picture) in new[] { (all, ""), (copper, "copper_") }) {
+                Preview(mill, picture + "none", "filter", "yard_sulfur", "arc", "opt_power", "opt_crush", "opt_heat", "opt_electrode", "opt_cool", "opt_server", "control", "opt_storage", "opt_acid");
+                Preview(mill, picture + "all", "bypass", "blast", "stock", "yard_acid");
+            }
+            all.SetActive(true);
+            // one prefab, so that nothing is there twice: "base_cu" takes the place of "base" in a copper mill, see MillMod.cs
+            foreach (Transform part in own) {
+                part.SetParent(all.transform, false);
+                part.name += "_cu";
+            }
+            Object.DestroyImmediate(copper);
             AddBox(all, new Vector3(0f, 16f, 8f - Shift), new Vector3(232f, 32f, 64f));         // the plant only: under the roof the station is to be clicked
             AddBox(all, new Vector3(93.5f, 63f, 33.4f - Shift), new Vector3(9f, 64f, 9f));
             AddBox(all, new Vector3(0f, 6f, 40f), new Vector3(232f, 12f, 24f));                 // the yard, last
-            // pictures: nothing added, everything added; the mod takes away the parts a mill does not have
-            Preview(all, "none", "filter", "yard_sulfur", "arc", "opt_power", "opt_crush", "opt_heat", "opt_electrode", "opt_cool", "opt_server", "control");
-            Preview(all, "all", "bypass", "blast");
             const string prefab = Dir + "/SteelMill.prefab";
             PrefabUtility.SaveAsPrefabAsset(all, prefab);
             Object.DestroyImmediate(all);
-            AssetDatabase.DeleteAsset(Dir + "/SteelMillWorks.prefab");
             Mark(AssetImporter.GetAtPath(prefab));
-            foreach (string name in new[] { "Mill", "MillClean", "Clean", "Electrodes", "Arc", "Heat", "Cooling", "Crushing", "Automation" }) {
+            AssetDatabase.DeleteAsset(Dir + "/CopperMill.prefab");
+            AssetDatabase.DeleteAsset(Dir + "/SteelMillWorks.prefab");
+            foreach (string name in new[] { "Mill", "MillClean", "Copper", "CopperClean", "Clean", "Electrodes", "Arc", "Heat", "Cooling", "Crushing", "Automation", "Acid", "Storage" }) {
                 var icon = (TextureImporter)AssetImporter.GetAtPath(Dir + "/Icons/" + name + ".png");
                 icon.textureType = TextureImporterType.Default;
                 icon.alphaIsTransparency = true;
@@ -57,6 +72,15 @@ namespace SteelMill.Editor {
             AssetDatabase.Refresh();
             if (!EditorApplication.ExecuteMenuItem("Assets/[MaFi] Build asset bundles"))
                 throw new System.InvalidOperationException("The MaFi bundle command was not found.");
+        }
+
+        /// <summary>A copper mill has the furnaces, the yard and most systems of the steel mill, with roofs of old copper and other ore.</summary>
+        private static void Share(GameObject steel, GameObject copper) {
+            var other = new Dictionary<Material, Material> { { MaterialFor("roof"), MaterialFor("patina") }, { MaterialFor("ore"), MaterialFor("cuore") } };
+            foreach (Transform part in steel.transform)
+                if (copper.transform.Find(part.name) == null) Object.Instantiate(part.gameObject, copper.transform, false).name = part.name;
+            foreach (MeshRenderer one in copper.GetComponentsInChildren<MeshRenderer>(true))
+                one.sharedMaterials = one.sharedMaterials.Select(m => other.TryGetValue(m, out Material to) ? to : m).ToArray();
         }
 
         /// <summary>Half of the yard, metres: the middle of the footprint moves back by it.</summary>
@@ -73,11 +97,11 @@ namespace SteelMill.Editor {
             imp.SaveAndReimport();
         }
 
-        private static GameObject Read() {
-            var root = new GameObject("SteelMill");
+        private static GameObject Read(string file, string suffix) {
+            var root = new GameObject(file);
             int tris = 0, moving = 0, draws = 0;
             float off = 0f;
-            using (var r = new BinaryReader(File.OpenRead(Path.Combine(Application.dataPath, "..", "MillExport", "mill.bin")))) {
+            using (var r = new BinaryReader(File.OpenRead(Path.Combine(Application.dataPath, "..", "MillExport", file)))) {
                 string Str() => Encoding.ASCII.GetString(r.ReadBytes(r.ReadInt32()));
                 Vector3 Vec() => new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                 void Shape(string name, out Mesh mesh, out Material[] materials) {
@@ -109,7 +133,7 @@ namespace SteelMill.Editor {
                     for (int s = 0; s < subs; s++) mesh.SetTriangles(indices[s], s);
                     mesh.RecalculateTangents();
                     mesh.RecalculateBounds();
-                    AssetDatabase.CreateAsset(mesh, $"{Dir}/Meshes/{name}.asset");
+                    AssetDatabase.CreateAsset(mesh, $"{Dir}/Meshes/{name}{suffix}.asset");
                     materials = used.ToArray();
                 }
                 GameObject Add(string name, Transform to, Mesh mesh, Material[] materials) {
@@ -127,7 +151,7 @@ namespace SteelMill.Editor {
                     for (int level = 1; level <= Thin.Length; level++) {                    // the same from afar, without what is thinner than a pixel there
                         Mesh less = Without(mesh, materials, Thin[level - 1], out Material[] left);
                         less.name = "Mill_" + name + "_lod" + level;
-                        AssetDatabase.CreateAsset(less, $"{Dir}/Meshes/{name}_lod{level}.asset");
+                        AssetDatabase.CreateAsset(less, $"{Dir}/Meshes/{name}{suffix}_lod{level}.asset");
                         Add("lod" + level, group, less, left);
                         line += $" -> {less.triangles.Length / 3} ({left.Length} materials)";
                     }
@@ -293,13 +317,13 @@ namespace SteelMill.Editor {
             string dir = System.Environment.GetEnvironmentVariable("MILL_PREVIEW");
             if (string.IsNullOrEmpty(dir)) return;
             GameObject one = Object.Instantiate(mill);
-            foreach (string part in missing) Object.DestroyImmediate(one.transform.Find(part).gameObject);
+            foreach (string part in missing) if (one.transform.Find(part) is Transform there && there != null) Object.DestroyImmediate(there.gameObject);
             MillLods.Add(one);
-            mill.SetActive(false);
+            one.SetActive(true);
             var views = new[] { new Vector3(190f, 110f, -200f), new Vector3(-180f, 120f, 210f), new Vector3(150f, 60f, 130f), new Vector3(112f, 128f, -14f), new Vector3(138f, 17f, -72f),
-                new Vector3(-115f, 24f, 81f), new Vector3(-32f, 70f, 100f), new Vector3(-50f, 47f, 74f) };       // top of the chimney, corner of the gate, way down, open bays, furnaces
+                new Vector3(-115f, 24f, 81f), new Vector3(-32f, 70f, 100f), new Vector3(-50f, 47f, 74f), new Vector3(158f, 44f, 62f), new Vector3(150f, 34f, -92f), new Vector3(-146f, 24f, -92f) };       // top of the chimney, corner of the gate, way down, open bays, furnaces, oxygen plant, both ends of the station
             var targets = new[] { new Vector3(0f, 18f, -8f), new Vector3(0f, 12f, 10f), new Vector3(75f, 14f, 30f), new Vector3(93.5f, 90f, 21.4f), new Vector3(114f, 7f, -48f),
-                new Vector3(-105.5f, -1.5f, 34f), new Vector3(-17f, 11f, -3f), new Vector3(-16f, 12f, 12f) };
+                new Vector3(-105.5f, -1.5f, 34f), new Vector3(-17f, 11f, -3f), new Vector3(-16f, 12f, 12f), new Vector3(106f, 19f, 16f), new Vector3(96f, 8f, -40f), new Vector3(-104f, 6f, -44f) };
             var sun = new GameObject("Sun").AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.intensity = 1.3f;
@@ -325,7 +349,6 @@ namespace SteelMill.Editor {
             Object.DestroyImmediate(cam.gameObject);
             Object.DestroyImmediate(sun.gameObject);
             Object.DestroyImmediate(one);
-            mill.SetActive(true);
         }
     }
 }

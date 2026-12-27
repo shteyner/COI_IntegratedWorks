@@ -1,8 +1,8 @@
-"""Pictures of the mill in the toolbar: mill.py -- icon export, and icon export filter, then this."""
+"""Pictures of the mill in the toolbar: mill.py -- icon export, icon export filter, both again with copper, then this."""
 from PIL import Image
 import os
 HERE = os.path.dirname(os.path.abspath(__file__)) + "/"
-for name, to in (("icon", "Mill"), ("icon_clean", "MillClean")):
+for name, to in (("icon", "Mill"), ("icon_clean", "MillClean"), ("icon_copper", "Copper"), ("icon_copper_clean", "CopperClean")):
     im = Image.open(HERE + "raw/" + name + ".png").convert("RGBA")
     assert im.getpixel((5, 5))[3] == 0, "the ground is in the picture: rendered without export"
     im = im.crop(im.getbbox())

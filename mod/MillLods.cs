@@ -28,7 +28,7 @@ namespace SteelMill {
                         near.Add(own);
                         bool big = own.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off;
                         if (big) middle.Add(own);
-                        if (big && !part.name.StartsWith("ladle")) far.Add(own);
+                        if (big && !part.name.StartsWith("ladle") && !part.name.StartsWith("rack")) far.Add(own);
                     }
                 }
             }

@@ -11,7 +11,7 @@ using Mafi.Core.Trains;
 namespace SteelMill;
 
 /// <summary>
-/// The stores inside a mill: every product has the same room, and a train station joined to the mill counts them as its own
+/// The stores inside a mill: every product has its room, and a train station joined to the mill counts them as its own
 /// when it decides whether to call a train. Nothing of this goes into the save.
 /// </summary>
 internal static class MillStores {
@@ -26,8 +26,8 @@ internal static class MillStores {
     }
 
     private static bool SetCapacity(ProductBuffer __instance, Machine ___m_entity) {
-        if (!MillStations.IsMill(___m_entity)) return true;
-        __instance.ForceNewCapacityTo(new Quantity(MillData.Stored));
+        if (!MillKinds.TryGet(___m_entity.Prototype, out MillKind kind)) return true;
+        __instance.ForceNewCapacityTo(new Quantity(MillData.RoomFor(kind, __instance.Product)));
         return false;
     }
 

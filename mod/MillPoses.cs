@@ -3,7 +3,7 @@ using UnityEngine;
 // Compiled twice: into the mod, and into the Unity project that makes the bundle (copied there by bundle.py), hence the old form of the language.
 namespace SteelMill {
     /// <summary>Moving parts of the mill; the names are the ones in concept/mill.py.</summary>
-    internal enum MillPart { crane, ladle, rope, converter, steel, pour, slab, drum, lid }
+    internal enum MillPart { crane, ladle, rope, converter, steel, pour, slab, drum, lid, wheel, tank_crane, rack, rack_rope, cathodes }
 
     internal struct MillPose {
         internal Vector3 Offset, Scale;
@@ -37,9 +37,18 @@ namespace SteelMill {
                 case MillPart.pour:
                     return shown(0.78f < v && v < 0.91f);
                 case MillPart.slab:
+                case MillPart.cathodes:
                     return move(Mathf.Repeat(t / 15f, 1f) * 119f / 6f, 0f, 0f);     // six slabs in one part: it moves by one gap
                 case MillPart.drum:
                     return turn(Vector3.forward, t * (i == 0 ? -72f : 72f));
+                case MillPart.wheel:                             // by one mould and back: the hot ones stay under the spoon
+                    return turn(Vector3.up, 22.5f * Mathf.Repeat(t / 5f + i * 0.375f, 1f));
+                case MillPart.tank_crane:
+                    return move(0f, 0f, anodes(v));
+                case MillPart.rack:
+                    return move(0f, rack(v), anodes(v));
+                case MillPart.rack_rope:
+                    return rope(anodes(v), rack(v) + 3.4f, 21.9f);
                 default: {                                       // arc furnace: melts until 0.57, then lid and electrodes go up and swing away
                     MillPose lid = turn(Vector3.up, 48f * (ease(v, 0.62f, 0.70f) - ease(v, 0.90f, 0.98f)));
                     lid.Offset.y = 1.2f * (ease(v, 0.57f, 0.62f) - ease(v, 0.98f, 1.04f));
@@ -53,6 +62,10 @@ namespace SteelMill {
 
         private static float way(float v) => AtConverter + (AtTundish - AtConverter) * (ease(v, 0.71f, 0.77f) - ease(v, 0.92f, 0.98f));
         private static float height(float v) => 1.2f + 12f * (ease(v, 0.64f, 0.71f) - ease(v, 0.98f, 1.05f));
+        /// <summary>The crane of a copper mill: anodes out of the tank (y 27.8), over the cells, down, and back for the next ones.</summary>
+        private static float anodes(float v) => 27.8f - 7.2f * over(v);
+        private static float rack(float v) => 0.9f + 8f * (ease(v, 0.32f, 0.42f) - ease(v, 0.58f, 0.66f) + ease(v, 0.78f, 0.86f) - ease(v, 1f, 1.1f)) + 2f * over(v);
+        private static float over(float v) => ease(v, 0.42f, 0.56f) - ease(v, 0.86f, 1f);
         private static float ease(float u, float a, float b) {
             float k = Mathf.Clamp01((u - a) / (b - a));
             return k * k * (3f - 2f * k);

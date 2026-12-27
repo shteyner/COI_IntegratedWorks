@@ -105,8 +105,29 @@ def automation(p):                                                 # a processor
     p.disc(64, 64, 9, 0)
 
 
-show = Image.new("RGB", (620, 300), (52, 54, 60))
-for n, (name, draw) in enumerate((("Electrodes", electrodes), ("Arc", arc), ("Heat", heat), ("Cooling", cooling), ("Crushing", crushing), ("Automation", automation))):
+def acid(p):                                                       # a flask with a level, drops fall into it
+    p.poly([(50, 40), (78, 40), (78, 62), (108, 110), (104, 118), (24, 118), (20, 110), (50, 62)])
+    p.poly([(56.5, 46), (71.5, 46), (71.5, 64), (89, 92), (39, 92), (56.5, 64)], 0)
+    p.box(44, 34, 84, 42, 3)
+    for x, y, q in ((52, 104, 4.5), (74, 108, 3.5), (66, 99, 3)):
+        p.disc(x, y, q, 0)
+    p.poly([(64, 4), (57, 17), (71, 17)])
+    p.disc(64, 20, 7.6)
+
+
+def storage(p):                                                    # a low silo, a tall one, an arrow up
+    for x0, x1, y in ((12, 46, 66), (52, 86, 24)):
+        p.box(x0, y, x1, 104, 3)
+        p.poly([(x0 + 2, y), ((x0 + x1) / 2, y - 12), (x1 - 2, y)])
+        for z in range(y + 14, 104, 17):
+            p.box(x0, z, x1, z + 4, 0, 0)
+        for x in (x0 + 3, x1 - 9):
+            p.box(x, 106, x + 6, 120)
+    p.poly([(107, 14), (122, 36), (112, 36), (112, 104), (102, 104), (102, 36), (92, 36)])
+
+
+show = Image.new("RGB", (820, 300), (52, 54, 60))
+for n, (name, draw) in enumerate((("Electrodes", electrodes), ("Arc", arc), ("Heat", heat), ("Cooling", cooling), ("Crushing", crushing), ("Automation", automation), ("Acid", acid), ("Storage", storage))):
     pad = Pad()
     draw(pad)
     out = Image.new("RGBA", (128, 128), (255, 255, 255, 0))

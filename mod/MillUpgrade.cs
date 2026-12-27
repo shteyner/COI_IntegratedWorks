@@ -25,7 +25,7 @@ internal static class MillUpgrade {
     /// <summary>The new kind is already set, the stores are still there: the game then keeps what is in them.</summary>
     private static void TakeRecipes(Machine __instance, Lyst<RecipeProto> ___m_recipesAssigned) {
         if (!MillStations.IsMill(__instance) || ___m_recipesAssigned.Count == 0) return;      // the player may have taken the recipe away
-        RecipeProto[] same = ___m_recipesAssigned.Select(recipe => MillData.SameRecipe(__instance.Prototype, recipe)).Distinct().ToArray();       // the player's order stays
+        RecipeProto[] same = MillKinds.Same(__instance.Prototype, ___m_recipesAssigned);       // the player's order stays
         ___m_recipesAssigned.Clear();
         foreach (RecipeProto recipe in same) ___m_recipesAssigned.Add(recipe);
     }
@@ -34,10 +34,11 @@ internal static class MillUpgrade {
         if (MillKinds.TryGet(oldProto, out MillKind from) && MillKinds.TryGet(__instance.Prototype, out MillKind to)) MillUi.Stations?.MillTurned(__instance, from, to);
     }
 
-    /// <summary>Settings copied from a mill of the other kind.</summary>
-    private static void CheckRecipes(Machine __instance, EntityConfigData data) {
+    /// <summary>Settings copied from a mill of another kind: the game leaves the recipes alone then, as for it they are different buildings.</summary>
+    private static void CheckRecipes(Machine __instance, EntityConfigData data, Lyst<RecipeProto> ___m_recipesAssigned) {
         if (!MillStations.IsMill(__instance) || !(data.Prototype.ValueOrNull is MachineProto from) || from == __instance.Prototype
-            || !MillKinds.TryGet(from, out _) || !(data.GetRecipesIncludingLocked() is ImmutableArray<RecipeProto> recipes)) return;
-        __instance.AssignRecipes(recipes.AsEnumerable().Select(recipe => MillData.SameRecipe(__instance.Prototype, recipe)).Distinct());
+            || !MillKinds.TryGet(from, out MillKind kind) || !MillKinds.TryGet(__instance.Prototype, out MillKind own) || kind.IsCopper != own.IsCopper || !(data.GetRecipesIncludingLocked() is ImmutableArray<RecipeProto> recipes)) return;
+        ___m_recipesAssigned.Clear();                            // AssignRecipes only adds, and then looks after the stores
+        __instance.AssignRecipes(MillKinds.Same(__instance.Prototype, recipes.AsEnumerable()));
     }
 }

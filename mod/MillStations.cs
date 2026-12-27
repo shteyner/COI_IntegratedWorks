@@ -89,7 +89,8 @@ public sealed class MillStations : ICommandProcessor<MillStationCmd>, IAction<Mi
     /// <summary>The row of the front edge of the station, behind the columns of the roof.</summary>
     private const int Row = MillData.Columns, Root = 1;
     /// <summary>Numbers in <see cref="Products"/>. A save may hold a command that waits, so they do not change. Slag left crushed in 0.0.8 and 0.0.9 only.</summary>
-    private const int Ore = 0, Scrap = 1, Limestone = 2, Coal = 3, Slag = 4, Steel = 5, SlagCrushed = 6, OreCrushed = 7, Graphite = 8;
+    private const int Ore = 0, Scrap = 1, Limestone = 2, Coal = 3, Slag = 4, Steel = 5, SlagCrushed = 6, OreCrushed = 7, Graphite = 8,
+        CopperOre = 9, CopperOreCrushed = 10, CopperScrap = 11, Sand = 12, Sulfur = 13, Acid = 14, Water = 15, Copper = 16;
 
     private static readonly Piece[] s_pieces = pieces().ToArray();
 
@@ -130,7 +131,8 @@ public sealed class MillStations : ICommandProcessor<MillStationCmd>, IAction<Mi
         m_protos = protos;
         m_upgrades = upgrades;
         m_configs = configs;
-        Products = new[] { Ids.Products.IronOre, Ids.Products.IronScrap, Ids.Products.Limestone, Ids.Products.Coal, Ids.Products.Slag, Ids.Products.Steel, Ids.Products.SlagCrushed, Ids.Products.IronOreCrushed, Ids.Products.Graphite }
+        Products = new[] { Ids.Products.IronOre, Ids.Products.IronScrap, Ids.Products.Limestone, Ids.Products.Coal, Ids.Products.Slag, Ids.Products.Steel, Ids.Products.SlagCrushed, Ids.Products.IronOreCrushed, Ids.Products.Graphite,
+                Ids.Products.CopperOre, Ids.Products.CopperOreCrushed, Ids.Products.CopperScrap, Ids.Products.Sand, Ids.Products.Sulfur, Ids.Products.Acid, Ids.Products.Water, Ids.Products.Copper }
             .Select(id => protos.GetOrThrow<ProductProto>(id)).ToArray();
         Needs = MillData.Needs.Select(id => protos.GetOrThrow<ProductProto>(id)).ToArray();
         Makes = MillData.Makes.Select(id => protos.GetOrThrow<ProductProto>(id)).ToArray();
@@ -140,22 +142,40 @@ public sealed class MillStations : ICommandProcessor<MillStationCmd>, IAction<Mi
     }
 
     internal static bool IsMill(IEntity entity) => entity is Machine machine && MillKinds.TryGet(machine.Prototype, out _);
-    internal static bool IsRaw(int module) => module < MillData.RawModules;
-    private static bool isBrought(int product) => product <= Coal || product == OreCrushed || product == Graphite;
-    /// <summary>The first versions crush the ore themselves, later mills only with the crushers.</summary>
-    private static int oreOf(MillKind kind) => kind.IsOld || kind.Has(MillOption.Crushing) ? Ore : OreCrushed;
+    internal static bool IsRaw(MillKind kind, int module) => module < MillData.RawModules(kind);
+    private static bool isBrought(int product) => product != Slag && product != Steel && product != SlagCrushed && product != Copper;
+    private static int oreOf(MillKind kind) => kind.IsCopper ? kind.Has(MillOption.Crushing) ? CopperOre : CopperOreCrushed : kind.Has(MillOption.Crushing) ? Ore : OreCrushed;
 
     /// <summary>
-    /// Along the train from its tail: 4 modules of ore, 4 of scrap, 2 of limestone, 2 of coal, 4 of slag, 6 of steel. A wagon takes two.
-    /// Arc furnaces take electrodes instead of coal.
+    /// Along the train from its tail, a wagon takes two modules. Steel: 4 modules of ore, 4 of scrap, 2 of limestone, 2 of coal, 4 of slag, 6 of steel.
+    /// Copper: 4 of ore, 4 of scrap, 2 of sand, 2 of coal, 1 of acid, 3 of slag, 6 of copper; sulfur takes the place of some sand, and the acid
+    /// makes room for water, when the mill makes its acid itself. Arc furnaces take electrodes instead of coal.
     /// </summary>
     internal static int UsualProduct(MillKind kind, int module) =>
-        module < 4 ? oreOf(kind) : module < 8 ? Scrap : module < 10 ? Limestone : module < MillData.RawModules ? kind.Has(MillOption.Arc) ? Graphite : Coal
-        : module < MillData.RawModules + MillData.SlagModules ? Slag : Steel;
+        module >= MillData.SlagEnd ? kind.IsCopper ? Copper : Steel
+        : module >= MillData.RawModules(kind) ? Slag
+        : module >= MillData.FirstFuel + MillData.FuelModules ? kind.Has(MillOption.Acid) ? Water : Acid
+        : module >= MillData.FirstFuel ? kind.Has(MillOption.Arc) ? Graphite : Coal
+        : module < 4 ? oreOf(kind)
+        : !kind.IsCopper ? module < 8 ? Scrap : Limestone
+        : module < 8 ? CopperScrap : module == 9 && kind.Has(MillOption.Acid) ? Sulfur : Sand;
+
+    /// <summary>What the player can have a raw module bring, in the order of the clicks.</summary>
+    internal static int[] Choices(MillKind kind, int module) {
+        switch (MillData.ShapeOf(kind, module)) {
+            case '#': return new[] { Graphite };
+            case '@': return kind.Has(MillOption.Acid) ? new[] { Water } : new[] { Acid, Water };
+        }
+        var all = new List<int> { oreOf(kind), kind.IsCopper ? CopperScrap : Scrap };
+        all.Add(kind.IsCopper ? Sand : Limestone);
+        if (!kind.Has(MillOption.Arc)) all.Add(Coal);
+        if (kind.Has(MillOption.Acid)) all.Add(Sulfur);
+        return all.ToArray();
+    }
 
     /// <summary>What a click on a raw module gives it next.</summary>
-    internal int NextRaw(MillKind kind, ProductProto now) {
-        int[] order = kind.Has(MillOption.Arc) ? new[] { oreOf(kind), Scrap, Limestone } : new[] { oreOf(kind), Scrap, Limestone, Coal };
+    internal int NextRaw(MillKind kind, int module, ProductProto now) {
+        int[] order = Choices(kind, module);
         return order[(Array.IndexOf(order, Array.IndexOf(Products, now)) + 1) % order.Length];      // what the mill does not take becomes ore
     }
 
@@ -206,7 +226,7 @@ public sealed class MillStations : ICommandProcessor<MillStationCmd>, IAction<Mi
             int now = productOf(module);
             if (now == before) {
                 if (usual != before) assign(module, usual);
-            } else if (insteadOf(to, now) is int right) {        // the player gave it ore: of the kind the mill takes
+            } else if (insteadOf(to, i, now) is int right) {     // the player gave it ore: of the kind the mill takes
                 assign(module, right);
             }
         }
@@ -214,10 +234,17 @@ public sealed class MillStations : ICommandProcessor<MillStationCmd>, IAction<Mi
 
     /// <summary>Whether the module is for units or loose products as its port of the mill is.</summary>
     private static bool isRight(MillKind kind, int module, TrainStationModule there) => there.ProductType.Equals(typeFor(kind, module));
-    private static ProductType typeFor(MillKind kind, int module) => MillData.IsForUnits(kind, module) ? CountableProductProto.ProductType : LooseProductProto.ProductType;
+    private static ProductType typeFor(MillKind kind, int module) {
+        char shape = MillData.ShapeOf(kind, module);
+        return shape == '#' ? CountableProductProto.ProductType : shape == '@' ? FluidProductProto.ProductType : LooseProductProto.ProductType;
+    }
 
-    /// <summary>What a module has to hold instead, null when it is right: plain and crushed ore, and crushed slag, which no mill makes any more.</summary>
-    private static int? insteadOf(MillKind kind, int product) => product == SlagCrushed ? Slag : (product == Ore || product == OreCrushed) && product != oreOf(kind) ? oreOf(kind) : (int?)null;
+    /// <summary>What a module has to hold instead, null when it is right: plain and crushed ore, crushed slag, which no mill makes any more, and what a copper mill has no use for.</summary>
+    private static int? insteadOf(MillKind kind, int module, int product) {
+        if (product == SlagCrushed) return Slag;
+        if (product == Ore || product == OreCrushed || product == CopperOre || product == CopperOreCrushed) return product == oreOf(kind) ? (int?)null : oreOf(kind);
+        return kind.IsCopper && product >= 0 && IsRaw(kind, module) && !Choices(kind, module).Contains(product) ? UsualProduct(kind, module) : (int?)null;
+    }
     private int productOf(TrainStationModule there) => Array.IndexOf(Products, there.StoredProduct.ValueOrNull);
 
     /// <summary>The game turns a module into one of the other type as it does an upgrade; both cost the same, so no materials are needed.</summary>
@@ -242,7 +269,7 @@ public sealed class MillStations : ICommandProcessor<MillStationCmd>, IAction<Mi
         MillKinds.TryGet(mill.Prototype, out MillKind kind);
         foreach (Piece piece in s_pieces) {
             if (!(find(mill, piece) is StaticEntity entity)) continue;
-            if (piece.Module >= 0 && entity.IsConstructed && (!isRight(kind, piece.Module, (TrainStationModule)entity) || insteadOf(kind, productOf((TrainStationModule)entity)) != null)) continue;        // the button puts the right one there
+            if (piece.Module >= 0 && entity.IsConstructed && (!isRight(kind, piece.Module, (TrainStationModule)entity) || insteadOf(kind, piece.Module, productOf((TrainStationModule)entity)) != null)) continue;        // the button puts the right one there
             placed++;
             if (entity.IsConstructed) built++;
         }
@@ -254,14 +281,14 @@ public sealed class MillStations : ICommandProcessor<MillStationCmd>, IAction<Mi
     internal string ProblemOf(Machine mill) => mill.Id == m_problemMill ? m_problem : null;
 
     /// <summary>Whether the player has researched everything the station is made of.</summary>
-    internal bool IsUnlocked => s_pieces.Select(piece => protoFor(piece, default)).Distinct().All(proto => proto.IsUnlocked);
+    internal bool IsUnlocked(MillKind kind) => s_pieces.Select(piece => protoFor(piece, kind)).Distinct().All(proto => proto.IsUnlocked);
 
     public void Invoke(MillStationCmd cmd) {
         string error = null;
         if (!m_entities.TryGetEntity(cmd.Mill, out Machine mill) || !IsMill(mill)) error = "the mill was not found";
         else if (cmd.Action == MillAction.Build) error = Build(mill);
         else if (cmd.Action == MillAction.Remove) error = Remove(mill);
-        else if (cmd.Module < 0 || cmd.Module >= MillData.RawModules || cmd.Product < 0 || cmd.Product >= Products.Length || !isBrought(cmd.Product)) error = "no such module or product";
+        else if (!MillKinds.TryGet(mill.Prototype, out MillKind kind) || cmd.Module < 0 || !IsRaw(kind, cmd.Module) || cmd.Product < 0 || cmd.Product >= Products.Length || !isBrought(cmd.Product)) error = "no such module or product";
         else if (!(ModuleAt(mill, cmd.Module) is TrainStationModule module)) error = "the module is not built";
         else if (!assign(module, cmd.Product)) error = "the module does not take this product";
         m_problem = error;                                       // the window shows it until the next command
@@ -290,7 +317,7 @@ public sealed class MillStations : ICommandProcessor<MillStationCmd>, IAction<Mi
             if (!(there is TrainStationModule module)) continue;
             if (!isRight(kind, piece.Module, module)) {
                 if (!swap(kind, piece.Module, module)) error = error ?? "a module cannot be replaced now";
-            } else if (insteadOf(kind, productOf(module)) is int right) assign(module, right);
+            } else if (insteadOf(kind, piece.Module, productOf(module)) is int right) assign(module, right);
             else if (module.StoredProduct.IsNone) assign(module, UsualProduct(kind, piece.Module));
         }
         return error;
@@ -320,7 +347,8 @@ public sealed class MillStations : ICommandProcessor<MillStationCmd>, IAction<Mi
     private IStaticEntityProto protoFor(Piece piece, MillKind kind) => m_protos.GetOrThrow<StaticEntityProto>(
         piece.IsRail ? Ids.TrainTracks.GetTrackIdForShape(TrainTrackShapeType.Straight0, false, TrainTrackRadius.Inf, TrainTrackRampType.None, TrainTrackGradeFactor.G0, false)
         : piece.Module < 0 ? Ids.TrainTracks.TrainStationRoot
-        : MillData.IsForUnits(kind, piece.Module) ? Ids.TrainTracks.TrainStationUnit : Ids.TrainTracks.TrainStationLoose);
+        : MillData.ShapeOf(kind, piece.Module) == '#' ? Ids.TrainTracks.TrainStationUnit
+        : MillData.ShapeOf(kind, piece.Module) == '@' ? Ids.TrainTracks.TrainStationFluid : Ids.TrainTracks.TrainStationLoose);
 
     /// <summary>What stands at the place of the piece, if it can be this piece: also an electrified one.</summary>
     private StaticEntity find(Machine mill, Piece piece) {

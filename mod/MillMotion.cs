@@ -72,7 +72,7 @@ internal sealed class MillMotion : IParticlesController {
         if (recipe != m_recipe) {
             m_recipe = recipe;
             m_recipeCrushes = false;
-            if (recipe != null) foreach (RecipeInput input in recipe.AllInputs) m_recipeCrushes |= input.Product.Id == Ids.Products.IronOre;
+            if (recipe != null) foreach (RecipeInput input in recipe.AllInputs) m_recipeCrushes |= input.Product.Id == Ids.Products.IronOre || input.Product.Id == Ids.Products.CopperOre;
         }
         m_simCrushes = m_simWorks && m_recipeCrushes;
     }

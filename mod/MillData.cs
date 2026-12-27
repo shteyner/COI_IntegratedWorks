@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using HarmonyLib;
 using Mafi;
@@ -19,20 +20,16 @@ using Mafi.Localization;
 namespace SteelMill;
 
 /// <summary>
-/// The mill: one machine of 116 x 52 tiles with a hall over the rails and a yard behind it for what can be added, see
-/// <see cref="MillOption"/>. Mills of the first versions are 116 x 40 and stay as they were. Everything a mill needs and makes is
+/// The steel mill and the copper mill: each is one machine of 116 x 52 tiles with a hall over the rails and a yard behind it for what can be added, see
+/// <see cref="MillOption"/>. Everything a mill needs and makes is
 /// the plain sum of the vanilla machines of <see cref="Lines"/> lines, see the constants and <see cref="MillFlow"/>.
 /// </summary>
 internal sealed class MillData : IModData {
     /// <summary>The mill of the toolbar; with options a number follows, see <see cref="idOf"/>.</summary>
-    internal const string Works = "SteelMill_Works";
-    /// <summary>The first version: it cannot be built any more, but it stands in saves.</summary>
-    internal static readonly MachineProto.ID Mill = new MachineProto.ID("SteelMill_Mill");
-    /// <summary>The same with exhaust cleaning.</summary>
-    internal static readonly MachineProto.ID CleanMill = new MachineProto.ID("SteelMill_MillClean");
+    internal const string Works = "SteelMill_Works", CopperWorks = "SteelMill_CopperWorks";
 
     /// <summary>
-    /// Rows from the back to the front: the yard (not in the first version), the plant, seven rows that stay free for a vanilla station (one module is 5 x 7 tiles
+    /// Rows from the back to the front: the yard, the plant, seven rows that stay free for a vanilla station (one module is 5 x 7 tiles
     /// and its rails run one tile behind the front edge), a row for the columns of the roof.
     /// </summary>
     internal const int Width = 116, Plant = 32, Strip = 7, Columns = 1, Yard = 12;
@@ -41,9 +38,12 @@ internal sealed class MillData : IModData {
     /// <summary>The roof hangs over whatever is up to five tiles high: a station module or a train.</summary>
     private const int RoofFrom = 5;
     /// <summary>Modules stand at x = 3 + 5 i, the root of the station in front of them at x = 1.</summary>
-    internal const int FirstModule = 3, ModuleWidth = 5, Modules = 22, RawModules = 12, SlagModules = 4;
-    /// <summary>The last raw modules bring coal, and electrodes for arc furnaces: these are units, so the modules and the ports of the mill are of another type then.</summary>
-    internal const int FuelModules = 2;
+    internal const int FirstModule = 3, ModuleWidth = 5, Modules = 22;
+    /// <summary>These bring coal, and electrodes for arc furnaces: units, so the modules and the ports of the mill are of another type then.</summary>
+    internal const int FirstFuel = 10, FuelModules = 2;
+    /// <summary>The first modules bring raw materials; a copper mill has one more of them, for acid or water. Then those for slag, the rest is for the product.</summary>
+    internal static int RawModules(MillKind kind) => FirstFuel + FuelModules + (kind.IsCopper ? 1 : 0);
+    internal const int SlagEnd = 16;
 
     /// <summary>
     /// One line is a blast furnace II, an oxygen furnace II and a cooled caster II, all three busy all the time. In 60 s:
@@ -51,27 +51,39 @@ internal sealed class MillData : IModData {
     /// steel + 36 exhaust; 24 molten steel + 12 water = 24 steel.
     /// </summary>
     internal const int Lines = 8;
+    /// <summary>In a copper mill: two casters II and two electrolysers for every line, and industrial mixers II with <see cref="MillOption.Acid"/>.</summary>
+    internal const int CopperCasters = 16, Electrolysers = 16, Mixers = 2;
     /// <summary>Shared by the lines: a large crusher does 192 ore in 60 s (only with <see cref="MillOption.Crushing"/>), an air separator 36 oxygen (its nitrogen is let out).</summary>
     internal const int Crushers = 2, Separators = 4;
-    /// <summary>Room inside the mill for every product it takes or makes, see <see cref="MillStores"/>.</summary>
-    internal const int Stored = 3000;
+    /// <summary>Room inside the mill for every product it takes or makes, that of a vanilla storage III, and with <see cref="MillOption.Storage"/> that of a storage IV: see <see cref="MillStores"/>.</summary>
+    private const int Stored = 3000, StoredMore = 6000;
     /// <summary>The pipe with water comes in at the back, at the pump house: WATER in concept/mill.py.</summary>
     private const int WaterColumn = 114;
     /// <summary>Sulfur leaves at the back too, from its silo: SULFUR in concept/mill.py.</summary>
     private const int SulfurColumn = 109;
     /// <summary>Electrodes come in here for the arc furnaces, or leave when the mill makes more than it takes: GRAPHITE in concept/mill.py.</summary>
     private const int GraphiteColumn = 86;
+    /// <summary>A copper mill can get its acid at the back too: ACID in concept/copper.py.</summary>
+    private const int AcidColumn = 112;
     /// <summary>
-    /// Exhaust cleaning is the vanilla scrubber with limestone: 160 exhaust + 16 water + 3 limestone = 4 sulfur + 3 slag +
-    /// 64 carbon dioxide + 16 low steam in 20 s. The 576 exhaust of all lines keep 1.2 of them busy, so there are two. Steam
+    /// Exhaust cleaning is the vanilla scrubber: 160 exhaust + 16 water = 4 sulfur + 64 carbon dioxide + 16 low steam. In the game this
+    /// takes 40 s, and 20 s with 3 limestone; here it is as fast without, as the player asked for less to bring. The 576 exhaust of all lines keep 1.2 of them busy, so there are two. Steam
     /// and carbon dioxide leave through our chimney, and a vanilla smoke stack makes 1 pollution out of 4 carbon dioxide.
     /// </summary>
     internal const int Scrubbers = 2;
     /// <summary>What the automation asks for, 15 server racks, and the workers it sends home: about half of them.</summary>
     private const int Teraflops = 60, WorkersReplaced = 120;
 
-    internal static readonly ProductProto.ID[] Needs = { Ids.Products.IronOre, Ids.Products.IronOreCrushed, Ids.Products.IronScrap, Ids.Products.Limestone, Ids.Products.Coal, Ids.Products.Graphite, Ids.Products.Water };
-    internal static readonly ProductProto.ID[] Makes = { Ids.Products.Steel, Ids.Products.Slag, Ids.Products.Sulfur, Ids.Products.Graphite };
+    internal static readonly ProductProto.ID[] Needs = {
+        Ids.Products.IronOre, Ids.Products.IronOreCrushed, Ids.Products.IronScrap, Ids.Products.CopperOre, Ids.Products.CopperOreCrushed, Ids.Products.CopperScrap, Ids.Products.Sand,
+        Ids.Products.Limestone, Ids.Products.Coal, Ids.Products.Graphite, Ids.Products.Sulfur, Ids.Products.Acid, Ids.Products.Water,
+    };
+    internal static readonly ProductProto.ID[] Makes = { Ids.Products.Steel, Ids.Products.Copper, Ids.Products.Slag, Ids.Products.Sulfur, Ids.Products.Graphite };
+    private static readonly ProductProto.ID[] s_storedMore = {
+        Ids.Products.IronOre, Ids.Products.IronOreCrushed, Ids.Products.CopperOre, Ids.Products.CopperOreCrushed, Ids.Products.Slag, Ids.Products.Steel, Ids.Products.Copper,
+    };
+
+    internal static int RoomFor(MillKind kind, ProductProto product) => kind.Has(MillOption.Storage) && Array.IndexOf(s_storedMore, product.Id) >= 0 ? StoredMore : Stored;
 
     /// <summary>The smoke of the vanilla large smoke stack, put on top of ours: see <see cref="MillSmoke"/>.</summary>
     internal const string Smoke = "SmokeDark", CleanSmoke = "SmokeWhite";
@@ -79,8 +91,7 @@ internal sealed class MillData : IModData {
     internal const string Steam = "Steam";
 
     /// <summary>Loose products and units leave by two ways each, so their ports have to be named.</summary>
-    private static readonly string s_slagPorts = string.Concat(Enumerable.Range(RawModules, SlagModules).Select(portName)),
-        s_steelPorts = string.Concat(Enumerable.Range(RawModules + SlagModules, Modules - RawModules - SlagModules).Select(portName));
+    private static string portsFor(int from, int to) => string.Concat(Enumerable.Range(from, to - from).Select(portName));
 
     /// <summary>The picture on a switch: concept/icon_options.py.</summary>
     internal static string IconOf(MillOption option) => "Assets/SteelMill/Icons/" + (option == MillOption.Cleaning ? "Clean" : option.ToString()) + ".png";
@@ -90,102 +101,82 @@ internal sealed class MillData : IModData {
             new CustomLayoutToken("{0}", (p, h) => new LayoutTokenSpec(RoofFrom, h, LayoutTileConstraint.None)),
             new CustomLayoutToken("|0|", (p, h) => new LayoutTokenSpec(0, h, LayoutTileConstraint.Ground, -PitDepth)),     // as in the vanilla rocket depot
         };
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         MillKinds.Clear();
-        RegisterOld(registrator, tokens);
-        for (int i = 0; i <= (int)MillOption.All; i++) {
-            var options = (MillOption)i;
-            if (!MillKinds.IsPossible(options)) continue;
-            MillFlow ore = new MillFlow(options, false), scrap = new MillFlow(options, true);
-            int kw = Math.Max(ore.Kilowatts, scrap.Kilowatts);
-            MachineProto mill = build(registrator, tokens, new MillKind(false, options), kw);
-            addRecipe(registrator, mill, "SteelMill_OreWorks_" + i, ore, kw, options);           // ore first; the player changes the order in the window
-            addRecipe(registrator, mill, "SteelMill_ScrapWorks_" + i, scrap, kw, options);
-        }
+        s_layouts.Clear();                                       // another game: its tokens belong to other prototypes
+        foreach (bool copper in new[] { false, true })
+            for (int i = 0; i <= (int)MillOption.All; i++) {
+                var options = (MillOption)i;
+                if (!MillKinds.IsPossible(options, copper)) continue;
+                var kind = new MillKind(options, copper);
+                int kw = kind.Runs.Max(run => new MillFlow(kind, run).Kilowatts);
+                MachineProto mill = build(registrator, tokens, kind, kw);
+                foreach (MillRun run in kind.Runs) addRecipe(registrator, mill, kind, run, kw);       // the player changes their order in the window
+            }
+        Log.Info($"SteelMill: {MillKinds.Count} kinds of mills with {s_layouts.Count} layouts in {clock.ElapsedMilliseconds} ms");
+        s_layouts.Clear();
     }
 
-    private static void addRecipe(ProtoRegistrator registrator, MachineProto mill, string id, MillFlow flow, int kw, MillOption options) {
-        bool crushes = (options & MillOption.Crushing) != 0;
-        var recipe = registrator.RecipeProtoBuilder.Start(new RecipeProto.ID(id));
+    private static void addRecipe(ProtoRegistrator registrator, MachineProto mill, MillKind kind, MillRun run, int kw) {
+        var flow = new MillFlow(kind, run);
+        bool crushes = kind.Has(MillOption.Crushing);
+        int raw = RawModules(kind);
+        string name = ((run & MillRun.Scrap) != 0 ? "Scrap" : "Ore") + ((run & MillRun.OnWater) != 0 ? "Water" : "");
+        var recipe = registrator.RecipeProtoBuilder.Start(new RecipeProto.ID("SteelMill_" + (kind.IsCopper ? "Copper" + name : name + "Works") + "_" + (int)kind.Options));
         foreach ((int quantity, ProductProto.ID product) in new[] {
-            (flow.Ore, crushes ? Ids.Products.IronOre : Ids.Products.IronOreCrushed), (flow.Scrap, Ids.Products.IronScrap), (flow.Limestone, Ids.Products.Limestone), (flow.Coal, Ids.Products.Coal),
-            (flow.GraphiteIn, Ids.Products.Graphite), (flow.Water, Ids.Products.Water),
+            (flow.Ore, kind.IsCopper ? crushes ? Ids.Products.CopperOre : Ids.Products.CopperOreCrushed : crushes ? Ids.Products.IronOre : Ids.Products.IronOreCrushed),
+            (flow.Scrap, kind.IsCopper ? Ids.Products.CopperScrap : Ids.Products.IronScrap), (flow.Limestone, Ids.Products.Limestone), (flow.Sand, Ids.Products.Sand), (flow.Coal, Ids.Products.Coal),
+            (flow.GraphiteIn, Ids.Products.Graphite), (flow.SulfurIn, Ids.Products.Sulfur), (flow.Acid, Ids.Products.Acid), (flow.Water, Ids.Products.Water),
         }) if (quantity > 0) recipe = recipe.AddInput(quantity, product);
         foreach ((int quantity, ProductProto.ID product, string ports) in new[] {
-            (flow.Steel, Ids.Products.Steel, s_steelPorts), (flow.Slag, Ids.Products.Slag, s_slagPorts),
+            (flow.Metal, kind.IsCopper ? Ids.Products.Copper : Ids.Products.Steel, portsFor(SlagEnd, Modules)), (flow.Slag, Ids.Products.Slag, portsFor(raw, SlagEnd)),
             (flow.Sulfur, Ids.Products.Sulfur, "Z"), (flow.GraphiteOut, Ids.Products.Graphite, "Y"),
         }) if (quantity > 0) recipe = recipe.AddOutput(quantity, product, ports);
         if (flow.Pollution > 0) recipe = recipe.AddOutput(flow.Pollution, Ids.Products.PollutedAir);
         if (flow.Kilowatts != kw) recipe = recipe.SetPowerMultiplier(Percent.FromRatio(flow.Kilowatts, kw));
         recipe.BuildAndAdd().BindTo(mill, MillFlow.Seconds.Seconds());
+        MillKinds.Add(mill.Recipes.Last(), kind, run);
     }
-
-    /// <summary>Mills of the first versions with the recipes they had.</summary>
-    private static void RegisterOld(ProtoRegistrator registrator, CustomLayoutToken[] tokens) {
-        int power = Lines * 200 + Crushers * 1000 + Separators * 400;
-        MachineProto clean = build(registrator, tokens, new MillKind(true, MillOption.Cleaning), power + Scrubbers * 200), mill = build(registrator, tokens, new MillKind(true, MillOption.None), power);
-        mill.SetNextTier(clean);
-        // a sixth of what the lines do in 60 s
-        registrator.RecipeProtoBuilder.Start(new RecipeProto.ID("SteelMill_Steel"))
-            .AddInput(Lines * 48 / 6, Ids.Products.IronOre).AddInput(Lines * 6 / 6, Ids.Products.Limestone)
-            .AddInput(Lines * 15 / 6, Ids.Products.Coal).AddInput(Lines * 12 / 6, Ids.Products.Water)
-            .AddOutput(Lines * 24 / 6, Ids.Products.Steel).AddOutput(Lines * 18 / 6, Ids.Products.Slag)
-            .AddOutput(Lines * (36 + 36) / 6 / 2, Ids.Products.PollutedAir)              // a vanilla smoke stack makes 1 out of 2 exhaust
-            .BuildAndAdd().BindTo(mill, 10.Seconds());
-        // a third, with 192 exhaust = 1.2 runs of the scrubber: + 19.2 water, 3.6 limestone, 4.8 sulfur, 3.6 slag, 19.2 pollution, rounded
-        registrator.RecipeProtoBuilder.Start(new RecipeProto.ID("SteelMill_SteelClean"))
-            .AddInput(Lines * 48 / 3, Ids.Products.IronOre).AddInput(Lines * 6 / 3 + 4, Ids.Products.Limestone)
-            .AddInput(Lines * 15 / 3, Ids.Products.Coal).AddInput(Lines * 12 / 3 + 19, Ids.Products.Water)
-            .AddOutput(Lines * 24 / 3, Ids.Products.Steel).AddOutput(Lines * 18 / 3 + 4, Ids.Products.Slag, s_slagPorts)
-            .AddOutput(5, Ids.Products.Sulfur, "Z").AddOutput(19, Ids.Products.PollutedAir)
-            .BuildAndAdd().BindTo(clean, 20.Seconds());
-        // the second recipe of both: the blast furnace II takes 16 scrap + 3 coal = 16 molten iron + 9 exhaust in 20 s, no limestone,
-        // no slag, and the crushers stand still. 72 + 96 exhaust in 20 s, 1.05 runs of the scrubber
-        registrator.RecipeProtoBuilder.Start(new RecipeProto.ID("SteelMill_ScrapSteel"))
-            .AddInput(Lines * 16, Ids.Products.IronScrap).AddInput(Lines * 3, Ids.Products.Coal).AddInput(Lines * 12 / 3, Ids.Products.Water)
-            .AddOutput(Lines * 24 / 3, Ids.Products.Steel).AddOutput(Lines * (9 + 12) / 2, Ids.Products.PollutedAir)
-            .SetPowerMultiplier(withoutCrushers(mill))
-            .BuildAndAdd().BindTo(mill, 20.Seconds());
-        registrator.RecipeProtoBuilder.Start(new RecipeProto.ID("SteelMill_ScrapSteelClean"))
-            .AddInput(Lines * 16, Ids.Products.IronScrap).AddInput(3, Ids.Products.Limestone)
-            .AddInput(Lines * 3, Ids.Products.Coal).AddInput(Lines * 12 / 3 + 17, Ids.Products.Water)
-            .AddOutput(Lines * 24 / 3, Ids.Products.Steel).AddOutput(3, Ids.Products.Slag, s_slagPorts)
-            .AddOutput(4, Ids.Products.Sulfur, "Z").AddOutput(17, Ids.Products.PollutedAir)
-            .SetPowerMultiplier(withoutCrushers(clean))
-            .BuildAndAdd().BindTo(clean, 20.Seconds());
-    }
-
-    private static Percent withoutCrushers(MachineProto mill) {
-        int all = mill.ElectricityConsumed.Value;
-        return Percent.FromRatio(all - Crushers * 1000, all);
-    }
-
-    /// <summary>Recipes of all kinds of mill stand in the same order: ore, scrap.</summary>
-    internal static RecipeProto SameRecipe(MachineProto of, RecipeProto recipe) =>
-        of.Recipes.AsEnumerable().First(own => own.AllInputs.AsEnumerable().Any(i => i.Product.Id == Ids.Products.IronScrap)
-            == recipe.AllInputs.AsEnumerable().Any(i => i.Product.Id == Ids.Products.IronScrap));
 
     /// <summary>
-    /// The game names a building after its id, "SteelMill_Mill__name", and then refuses our translation: a string of a mod has to
+    /// The game names a building after its id, "SteelMill_Works__name", and then refuses our translation: a string of a mod has to
     /// start with "SteelMill.". The id cannot change, saves hold it, so the builder gets our own string instead.
     /// </summary>
     private static MachineProtoBuilder.MachineProtoBuilderStateBase start(ProtoRegistrator registrator, MillKind kind) {
-        LocStr name = !kind.IsOld ? MillStrings.WorksName : kind.Has(MillOption.Cleaning) ? MillStrings.CleanName : MillStrings.MillName;
-        LocStr desc = !kind.IsOld ? MillStrings.WorksDesc : kind.Has(MillOption.Cleaning) ? MillStrings.CleanDesc : MillStrings.MillDesc;
+        LocStr name = kind.IsCopper ? MillStrings.CopperName : MillStrings.WorksName;
+        LocStr desc = kind.IsCopper ? MillStrings.CopperDesc : MillStrings.WorksDesc;
         var state = registrator.MachineProtoBuilder.Start(name.AsFormatted, idOf(kind));
         (AccessTools.Field(state.GetType(), "Name") ?? throw new MissingFieldException("ProtoBuilderState.Name")).SetValue(state, name);
         return state.Description(desc);
     }
 
-    private static MachineProto.ID idOf(MillKind kind) => kind.IsOld ? kind.Has(MillOption.Cleaning) ? CleanMill : Mill
-        : new MachineProto.ID(kind.Options == MillOption.None ? Works : Works + "_" + (int)kind.Options);
+    private static MachineProto.ID idOf(MillKind kind) =>
+        new MachineProto.ID((kind.IsCopper ? CopperWorks : Works) + (kind.Options == MillOption.None ? "" : "_" + (int)kind.Options));
 
     /// <summary>The sum of the vanilla prices of all machines of the kind.</summary>
     private static EntityCostsTpl.Builder costs(MillKind kind) {
         bool arc = kind.Has(MillOption.Arc);
-        int crushers = kind.IsOld || kind.Has(MillOption.Crushing) ? Crushers : 0;
-        int cp2 = Separators * 100, cp3 = Lines * (60 + 40) + crushers * 120, cp4 = 0, concrete = 40, electronics = 0, electronics3 = 0;
-        int workers = Lines * (6 + 2) + crushers * 6 + Separators * 6;
-        int upkeep = Lines * 6 + crushers * 8 + Separators * 6, upkeep2 = 0;
+        int crushers = kind.Has(MillOption.Crushing) ? Crushers : 0;
+        int cp = 0, cp2 = 0, cp3 = crushers * 120, cp4 = 0, steel = 0, concrete = 40, electronics = 0, electronics3 = 0;
+        int workers = crushers * 6, upkeep = crushers * 8, upkeep2 = 0;
+        if (kind.IsCopper) {                                     // casters II, electrolysers
+            cp += Electrolysers * 30;
+            cp2 += CopperCasters * 40;
+            steel += CopperCasters * 20;
+            workers += CopperCasters * 2 + Electrolysers * 5;
+            upkeep += Electrolysers * 4;
+        } else {                                                 // oxygen furnaces II, cooled casters II, air separators
+            cp2 += Separators * 100;
+            cp3 += Lines * (60 + 40);
+            workers += Lines * (6 + 2) + Separators * 6;
+            upkeep += Lines * 6 + Separators * 6;
+        }
+        if (kind.Has(MillOption.Acid)) {                         // industrial mixers II
+            cp3 += Mixers * 40;
+            workers += Mixers * 4;
+            upkeep += Mixers * 4;
+        }
+        if (kind.Has(MillOption.Storage)) cp3 += 3 * (120 - 60);  // ore, slag and the product: each from a storage III to a storage IV
         if (arc) {                                               // arc furnaces II
             cp4 += Lines * 140;
             workers += Lines * 14;
@@ -222,6 +213,8 @@ internal sealed class MillData : IModData {
             workers -= WorkersReplaced;
         }
         EntityCostsTpl.Builder all = Costs.Build.CP3(cp3).CP2(cp2).Concrete(concrete).Workers(workers);
+        if (cp > 0) all = all.CP(cp);
+        if (steel > 0) all = all.Steel(steel);
         if (cp4 > 0) all = all.CP4(cp4);
         if (electronics > 0) all = all.Electronics(electronics);
         if (electronics3 > 0) all = all.Electronics3(electronics3);
@@ -235,24 +228,43 @@ internal sealed class MillData : IModData {
             .SetElectricityConsumption(kilowatts.Kw())
             .AddParticleParams(ParticlesParams.Loop(kind.Has(MillOption.Cleaning) ? CleanSmoke : Smoke))
             .UseAllRecipesAtStartOrAfterUnlock()
-            .SetLayout(new EntityLayoutParams(null, tokens), createLayout(kind))
             .SetPrefabPath("Assets/SteelMill/SteelMill.prefab")
-            .SetCustomIconPath(kind.Has(MillOption.Cleaning) ? "Assets/SteelMill/Icons/MillClean.png" : "Assets/SteelMill/Icons/Mill.png");
+            .SetCustomIconPath("Assets/SteelMill/Icons/" + (kind.IsCopper ? "Copper" : "Mill") + (kind.Has(MillOption.Cleaning) ? "Clean" : "") + ".png");
+        setLayout(state, tokens, createLayout(kind));
         if (kind.Has(MillOption.Cooling)) state = state.AddParticleParams(ParticlesParams.Loop(Steam));
         if (kind.Has(MillOption.Automation)) state = state.SetComputingConsumption(Computing.FromTFlops(Teraflops));
-        state = kind.IsOld || kind.Options != MillOption.None ? state.SetNoCategory() : state.SetCategories(Ids.ToolbarCategories.Smelting_Iron);
+        state = kind.Options != MillOption.None ? state.SetNoCategory() : state.SetCategories(kind.IsCopper ? Ids.ToolbarCategories.Smelting_Copper : Ids.ToolbarCategories.Smelting_Iron);
         MachineProto mill = state.BuildAndAdd();
         MillKinds.Add(mill, kind);
         return mill;
     }
 
+    /// <summary>
+    /// Hundreds of kinds share a few layouts, only the ports at the back differ. The game reads 6000 tiles again for every building,
+    /// which took ten seconds and more than a gigabyte, so a layout that was read once is given to all of its kinds.
+    /// </summary>
+    private static void setLayout(MachineProtoBuilder.MachineProtoBuilderStateBase state, CustomLayoutToken[] tokens, string[] layout) {
+        FieldInfo field = AccessTools.Field(state.GetType(), "m_layout") ?? throw new MissingFieldException("LayoutEntityBuilderState.m_layout");
+        string text = string.Join("\n", layout);
+        if (s_layouts.TryGetValue(text, out object known)) {
+            field.SetValue(state, known);
+            return;
+        }
+        _ = state.SetLayout(new EntityLayoutParams(null, tokens), layout);
+        s_layouts.Add(text, field.GetValue(state));
+    }
+
+    private static readonly Dictionary<string, object> s_layouts = new Dictionary<string, object>();
+
     private static string[] createLayout(MillKind kind) {
-        var ore = new MillFlow(kind.Options, false);
-        string graphite = kind.IsOld ? "   " : ore.GraphiteIn > 0 ? "Xv#" : ore.GraphiteOut > 0 ? "^#Y" : "   ";
+        var ore = new MillFlow(kind, MillRun.Ore);
+        string graphite = ore.GraphiteIn > 0 ? "Xv#" : ore.GraphiteOut > 0 ? "^#Y" : "   ";
         var rows = new List<string> { string.Concat(Enumerable.Range(0, Width).Select(x =>
-            x == WaterColumn ? "Wv@" : x == SulfurColumn && kind.Has(MillOption.Cleaning) ? "^~Z" : x == GraphiteColumn ? graphite : "   ")) };
-        for (int y = 0; y < Plant + (kind.IsOld ? 0 : Yard); y++) {
-            bool pit = !kind.IsOld && y >= PitRow && y < PitRow + PitRows;
+            x == WaterColumn ? "Wv@" : x == GraphiteColumn ? graphite
+            : x == SulfurColumn && kind.Has(MillOption.Acid) ? "Zv~" : x == SulfurColumn && kind.Has(MillOption.Cleaning) ? "^~Z"
+            : x == AcidColumn && kind.IsCopper && !kind.Has(MillOption.Acid) ? (ore.GraphiteIn > 0 ? "Yv@" : "Xv@") : "   ")) };      // no other letter is left
+        for (int y = 0; y < Plant + Yard; y++) {
+            bool pit = y >= PitRow && y < PitRow + PitRows;
             rows.Add(string.Concat(Enumerable.Range(0, Width).Select(x => pit && x >= PitColumn && x < PitColumn + PitColumns ? "|9|" : "[9]")));
         }
         for (int y = 0; y < Strip; y++) {
@@ -266,18 +278,19 @@ internal sealed class MillData : IModData {
         return rows.ToArray();
     }
 
-    /// <summary>Whether the module handles units, not loose products.</summary>
-    internal static bool IsForUnits(MillKind kind, int module) =>
-        module >= RawModules ? module >= RawModules + SlagModules : module >= RawModules - FuelModules && kind.Has(MillOption.Arc);
+    /// <summary>What a module and its port of the mill are made for, as the game writes it in layouts: # units, ~ loose products, @ fluids.</summary>
+    internal static char ShapeOf(MillKind kind, int module) =>
+        module >= SlagEnd || module >= FirstFuel && module < FirstFuel + FuelModules && kind.Has(MillOption.Arc) ? '#'
+        : kind.IsCopper && module == RawModules(kind) - 1 ? '@' : '~';
 
     private static char portName(int module) => (char)('A' + module);
 
-    /// <summary>One port for every module: raw materials in, slag out, steel out. The first port of a module is its second tile.</summary>
+    /// <summary>One port for every module: raw materials in, slag and the product out. The first port of a module is its second tile.</summary>
     private static string Port(int x, MillKind kind) {
         int k = x - FirstModule - 1;
         if (k < 0 || k % ModuleWidth != 0 || k / ModuleWidth >= Modules) return null;
         int module = k / ModuleWidth;
-        char name = portName(module);
-        return module < RawModules ? name + (IsForUnits(kind, module) ? "#^" : "~^") : module < RawModules + SlagModules ? "v~" + name : "v#" + name;
+        char name = portName(module), shape = ShapeOf(kind, module);
+        return module < RawModules(kind) ? $"{name}{shape}^" : $"v{shape}{name}";
     }
 }

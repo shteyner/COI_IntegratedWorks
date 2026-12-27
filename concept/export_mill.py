@@ -1,16 +1,18 @@
 """The mill for Unity: unity/MillExport/mill.bin. Executed by mill.py after the parts have been built (arguments "export yard").
 Unity: (x, y, z) here -> (x, z, y) there, a mirror, so triangles go as (0, 2, 1). Origin: the middle of the 116 x 40 tiles of the
-first mill; the bundle build moves the parts of the one with a yard (116 x 52) forward by half of the yard."""
+first mill; the bundle build moves the parts of the one with a yard (116 x 52) forward by half of the yard.
+With "copper" as well only what a copper mill has of its own goes into mill_copper.bin; the rest is taken from the steel mill."""
 import struct
 
 exec(open(MODEL + "blender/texture.py", encoding="utf-8").read())
 ORIGIN = Vector((W / 2, 38, 0))                                       # the footprint runs from y = -2 (columns of the roof) to 78
 SLOT = ["BK_Yellow", "SX_cabinet", "BK_Railing", "BW_Dark", "BS_Wall", "BS_Roof", "BS_Concrete", "BS_Gravel", "SX_pane", "SX_hot", "SX_black", "SX_white",
         "SX_hazard", "SX_ore", "SX_black", "SX_white", "SX_lamp", "SX_red", "SX_tanwall", "SX_slab", "BW_Dark",
-        "SX_frame", "SX_brown", "SX_shell", "SX_cream", "SX_base", "SX_blue", "SX_water", "SX_motor", "SX_cable", "SX_melt"]
+        "SX_frame", "SX_brown", "SX_shell", "SX_cream", "SX_base", "SX_blue", "SX_water", "SX_motor", "SX_cable", "SX_melt",
+        "SX_copper", "BS_Roof", "SX_cuore", "SX_acid", "SX_sulfur", "SX_coldbox"]           # the bundle build turns the roofs of a copper mill into old copper
 KEY = {"BK_Yellow": "yellow", "BK_Railing": "steel", "BW_Dark": "dark", "BS_Wall": "wall", "BS_Roof": "roof", "BS_Concrete": "concrete", "BS_Gravel": "gravel"}
-PLANAR.update({"SX_pane": 12.0, "SX_hazard": 2.0, "SX_tanwall": 4.0, "SX_base": 6.0, "SX_ore": 4.0, "SX_slab": 3.0})
-METALS |= {"SX_" + n for n in ("cabinet", "frame", "brown", "shell", "cream", "blue", "water", "motor", "red")}      # made from the metal sheets
+PLANAR.update({"SX_pane": 12.0, "SX_hazard": 2.0, "SX_tanwall": 4.0, "SX_base": 6.0, "SX_ore": 4.0, "SX_slab": 3.0, "SX_cuore": 4.0, "SX_acid": 8.0, "SX_sulfur": 3.0, "SX_shell": 8.0, "SX_cream": 8.0, "SX_coldbox": 8.0})
+METALS |= {"SX_" + n for n in ("cabinet", "frame", "brown", "blue", "water", "motor", "red", "copper")}      # made from the metal sheets
 
 
 def plate_uv(me, uv, poly, pts):
@@ -30,7 +32,7 @@ def subs(obj, origin):
     me = obj.data
     curved = round_faces(me)
     box_uv(obj)
-    uv = me.uv_layers["UVMap"]
+    uv, wrap = me.uv_layers["UVMap"], me.uv_layers.get("Wrap")
     bm = bmesh.new()
     bm.from_mesh(me)
     loose = {f.index for f in bm.faces if all(len(e.link_faces) == 1 for e in f.edges)}      # single sheets are seen from both sides
@@ -38,6 +40,9 @@ def subs(obj, origin):
     for p in me.polygons:
         p.use_smooth = p.index in curved
         name = me.materials[p.material_index].name
+        if wrap and name in ("SX_shell", "SX_cream", "BS_Concrete", "SX_coldbox") and any(wrap.data[i].uv.length > 0 for i in p.loop_indices):      # wrapped round by lathe() and build_oxygen()
+            for i in p.loop_indices:
+                uv.data[i].uv = wrap.data[i].uv
         if name in METALS and p.index in curved:
             pts = [me.vertices[i].co for i in p.vertices]
             if min((pts[(i + 1) % len(pts)] - pts[i]).length for i in range(len(pts))) > 0.35:
@@ -59,14 +64,14 @@ def subs(obj, origin):
     return out
 
 
-OPTIONAL = ("yard", "yard_sulfur", "filter", "bypass", "blast", "arc", "control")      # and opt_*: MillMod.cs takes them away; all the rest becomes one mesh, "base", for the sake of speed
+OPTIONAL = ("stock", "yard", "yard_sulfur", "yard_acid", "filter", "bypass", "blast", "arc", "control")      # and opt_*: MillMod.cs takes them away; all the rest becomes one mesh, "base", for the sake of speed
 
 
 def export():
     """Groups; behind each its moving parts: name, places, where they are at three moments (matrices by columns, to check MillPoses.cs) and the mesh round its own origin."""
     mats = [bpy.data.materials.get(n) or material(n, (0.5, 0.5, 0.5)) for n in SLOT]
     col = collection("Export")
-    path = HERE + "../unity/MillExport/mill.bin"
+    path = HERE + "../unity/MillExport/" + ("mill_copper.bin" if COPPER else "mill.bin")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     base = bmesh.new()
     for name in [n for n in BMS if n not in OPTIONAL and not n.startswith("opt_")]:
@@ -74,6 +79,9 @@ def export():
         BMS.pop(name).to_mesh(me)
         base.from_mesh(me)
     BMS["base"] = base
+    if COPPER:
+        for name in [n for n in BMS if n not in ("base", "stock", "opt_storage", "opt_acid", "yard_acid")]:
+            BMS.pop(name)
     total, bad = 0, 0
     flip = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
     with open(path, "wb") as f:
