@@ -11,7 +11,7 @@ SLOT = ["BK_Yellow", "SX_cabinet", "BK_Railing", "BW_Dark", "BS_Wall", "BS_Roof"
         "SX_frame", "SX_brown", "SX_shell", "SX_cream", "SX_base", "SX_blue", "SX_water", "SX_motor", "SX_cable", "SX_melt",
         "SX_copper", "BS_Roof", "SX_cuore", "SX_acid", "SX_sulfur", "SX_coldbox"]           # the bundle build turns the roofs of a copper mill into old copper
 KEY = {"BK_Yellow": "yellow", "BK_Railing": "steel", "BW_Dark": "dark", "BS_Wall": "wall", "BS_Roof": "roof", "BS_Concrete": "concrete", "BS_Gravel": "gravel"}
-PLANAR.update({"SX_pane": 12.0, "SX_hazard": 2.0, "SX_tanwall": 4.0, "SX_base": 6.0, "SX_ore": 4.0, "SX_slab": 3.0, "SX_cuore": 4.0, "SX_acid": 8.0, "SX_sulfur": 3.0, "SX_shell": 8.0, "SX_cream": 8.0, "SX_coldbox": 8.0})
+PLANAR.update({"SX_pane": 12.0, "SX_hazard": 2.0, "SX_tanwall": 4.0, "SX_base": 6.0, "SX_ore": 4.0, "SX_slab": 3.0, "SX_cuore": 4.0, "SX_acid": 8.0, "SX_sulfur": 3.0, "SX_shell": 8.0, "SX_cream": 8.0, "SX_coldbox": 8.0, "SX_white": 8.0})
 METALS |= {"SX_" + n for n in ("cabinet", "frame", "brown", "blue", "water", "motor", "red", "copper")}      # made from the metal sheets
 
 
@@ -40,7 +40,7 @@ def subs(obj, origin):
     for p in me.polygons:
         p.use_smooth = p.index in curved
         name = me.materials[p.material_index].name
-        if wrap and name in ("SX_shell", "SX_cream", "BS_Concrete", "SX_coldbox") and any(wrap.data[i].uv.length > 0 for i in p.loop_indices):      # wrapped round by lathe() and build_oxygen()
+        if wrap and name in ("SX_shell", "SX_cream", "BS_Concrete", "SX_coldbox", "SX_white") and any(wrap.data[i].uv.length > 0 for i in p.loop_indices):      # wrapped round by lathe() and build_oxygen()
             for i in p.loop_indices:
                 uv.data[i].uv = wrap.data[i].uv
         if name in METALS and p.index in curved:

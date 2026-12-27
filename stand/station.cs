@@ -144,6 +144,7 @@ public static partial class Sim {
         if (Environment.GetEnvironmentVariable("TURNS") != null) return Turns(millProto, mill, o, z, act, moduleAt, count, finish);
         say("2. one click: " + act(mill, 0, 0, 0) + ", " + count(mill)); finish(); say("   " + count(mill));
         if (Environment.GetEnvironmentVariable("KEEP") != null) { Pit(mill, "before saving"); for (int i = 0; i < 20; i++) step(); Save("kept"); say("saved with the mill"); return 0; }
+        if (Environment.GetEnvironmentVariable("SHOW") != null) return Show(mill, millAt, z, act, finish);
         if (Environment.GetEnvironmentVariable("WORK") != null) return Work(mill, millAt);
         if (Environment.GetEnvironmentVariable("UPGRADE") != null) return Upgrade(mill);
         if (Environment.GetEnvironmentVariable("SCRAP") != null) return Scrap(mill, moduleAt);
@@ -457,6 +458,26 @@ public static partial class Sim {
         }
         foreach (var p in new[] { "MoltenCopper", "ImpureCopper" }) if (Math.Abs(has(p)) > 0.01) bad += " left " + p + " " + has(p);
         return bad;
+    }
+    /// A save to look at in the real game: both mills side by side with every system, full stores, at work without power, workers and maintenance.
+    static int Show(Machine steel, Tile2i at, int z, Func<Machine, int, int, int, string> act, Action finish) {
+        var manager = (UpgradesManager)Resolver.Resolve<Mafi.Core.Entities.Static.IUpgradesManager>(); string why;
+        var copper = (Machine)put(db.Get<MachineProto>(new MachineProto.ID("IntegratedWorks_Copper")).Value, at + new RelTile2i(126, 0), z); say("copper mill " + (copper == null ? "REFUSED " + s_err : "built")); if (copper == null) return 1;
+        free(true); say("station " + act(copper, 0, 0, 0)); finish();
+        foreach (var m in new[] { steel, copper }) {
+            cmd(new ReplaceEntityCmd(m, db.Get<MachineProto>(new MachineProto.ID(m == steel ? "IntegratedWorks_Steel_383" : "IntegratedWorks_Copper_511")).Value)); manager.TryFinishUpgradeImmediately(m, false, out why); for (int i = 0; i < 5; i++) step();
+        }
+        run(100); foreach (var q in em.GetAllEntitiesOfType<TrainStationModule>().ToList()) if (!q.IsConstructed) manager.TryFinishUpgradeImmediately(q, false, out why);
+        run(20); foreach (var m in new[] { steel, copper }) foreach (var q in ((System.Collections.IEnumerable)buffers(m, "m_inputBuffers")).Cast<ProductBuffer>()) q.StoreAsMuchAs(q.UsableCapacity);
+        run(300); foreach (var m in new[] { steel, copper }) say(m.Prototype.Id + " " + m.ConstructionState + " " + m.CurrentState + " at " + m.CenterTile + "; " + Totals(m));
+        // where the camera stands after loading, and what the keys 7, 8 and 9 show: the server building, the oxygen tanks, the dish on the control room
+        var cam = Resolver.Resolve<Mafi.Core.UiState.UiCameraState>();
+        Func<double, double, double, int, int, double, Mafi.Core.UiState.UiCameraState.Pose> pose = (x, y, h, yaw, pitch, far) => {          // metres of the drawing, tiles above the ground, degrees, tiles
+            double back = h / Math.Tan(pitch * Math.PI / 180), r = yaw * Math.PI / 180;
+            return new Mafi.Core.UiState.UiCameraState.Pose(new Tile2f((at.X + x / 2 - Math.Sin(r) * back).ToFix32(), (at.Y + y / 2 + Math.Cos(r) * back).ToFix32()), new HeightTilesF(z), new RelTile1f((far + h / Math.Sin(pitch * Math.PI / 180)).ToFix32()), yaw.Degrees(), pitch.Degrees()); };
+        cam.CameraPose = pose(236, 52, 0, 205, 35, 150);
+        cam.SavedPoses[0] = pose(211, 92, 5.5, 204, 28, 24); cam.SavedPoses[1] = pose(210, 53, 5, 207, 48, 30); cam.SavedPoses[2] = pose(209.6, 48.6, 12.7, 46, 28, 22);
+        Save("show"); say("saved"); return 0;
     }
     /// Extended storage: rooms, price, and what happens to a full store when it is taken down.
     static void Storage(Machine mill, int o) {

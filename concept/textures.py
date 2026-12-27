@@ -110,7 +110,7 @@ for n, tint in (("cuore", (0.60, 0.74, 0.62)), ("sulfur", (1.45, 1.25, 0.42))):
 save("acid", np.clip(np.array((38, 118, 122), np.float32) * (0.85 + 0.3 * noise(256, 5)[..., None]), 0, 255), ms((256, 256), 0.0, 0, 0.85))
 
 
-def plates(name, rgb, soot, rust, spread):
+def plates(name, rgb, soot, rust, spread, riveted=True):
     """A vessel of steel plates, 8 x 8 m: four courses of two plates, welded round and riveted along the joints. Soot in soft clouds,
     rust only where water stands: at the joints, with short runs below them. lathe() in mill.py wraps it round without stretching."""
     n, rows, cols = 1024, 4, 2
@@ -129,7 +129,9 @@ def plates(name, rgb, soot, rust, spread):
     rivet = np.clip(1.5 - np.hypot(rx, ry) / 3.0, 0, 1)
     vx, vy = dx - 11.0, (y + 16) % step - step / 2
     rivet = np.maximum(rivet, np.clip(1.5 - np.hypot(vx, vy) / 3.0, 0, 1) * (dy > 18))
-    tone = 1 + 0.09 * (rng.random((rows, cols)) - 0.5)[row, col] * 2
+    if not riveted:                                                        # painted and welded: the seams are thin and stand out a little
+        rivet, joint = 0 * rivet, 0.55 * np.clip(1.4 - np.minimum(dy, dx) / 2.6, 0, 1)
+    tone = 1 + (0.09 if riveted else 0.04) * (rng.random((rows, cols)) - 0.5)[row, col] * 2
     fine, cloud = noise(n, 160), 0.6 * noise(n, 4) + 0.4 * noise(n, 13)
     far = high * (0.15 + 1.1 * np.clip(noise(n, 24, 12) * 1.6 - 0.5, 0, 1))           # rain draws dirt down from the joint, not everywhere as far
     runs = (0.55 * noise(n, 45, 9) + 0.45 * noise(n, 130, 26)) * np.clip(1 - below / far, 0, 1)
@@ -139,9 +141,9 @@ def plates(name, rgb, soot, rust, spread):
     spots = 0.45 * noise(n, 9) + 0.3 * noise(n, 40) + 0.25 * noise(n, 170) + 0.13 * wet + 0.10 * runs
     k = (np.clip((spots - np.quantile(spots, 1 - rust)) * spread, 0, 1) * 0.6)[..., None]
     out = out * (1 - k) + np.array((112, 72, 50), np.float32) * (0.8 + 0.4 * noise(n, 90))[..., None] * k
-    m = ms((n, n), 0.25, 0, 0.42)
+    m = ms((n, n), 0.25 if riveted else 0.0, 0, 0.42)
     m[..., 3] *= (1 - 0.55 * k[..., 0]) * (1 - 0.5 * dirt)
-    height = 2.2 * rivet - 1.6 * joint + 0.5 * fine
+    height = 2.2 * rivet + (-1.6 if riveted else 2.4) * joint + 0.5 * fine
     gx, gy = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) / 2, (np.roll(height, -1, 0) - np.roll(height, 1, 0)) / 2
     v = np.stack([-gx, gy, np.full_like(gx, 1.6)], 2)
     save(name, np.clip(out, 0, 255), m, (v / np.linalg.norm(v, axis=2, keepdims=True) * 0.5 + 0.5) * 255)
@@ -197,4 +199,5 @@ def glass():
 
 coldbox()
 glass()
+plates("white", (200, 200, 194), 0.20, 0.035, 5, riveted=False)    # tanks, columns, pipes and housings painted white
 print("textures ok")

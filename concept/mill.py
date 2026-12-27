@@ -101,7 +101,7 @@ def ours(name, size=5, metal=0.0, rough=0.62):
 
 MATS = [ours("yellow"), ours("cabinet"), kit_mat("steel", "steel", 5, metal=0.35), kit_mat("dark", "dark", 5), ours("wall"), ours("roof"), kit_mat("concrete", "concrete", 8),
         kit_mat("gravel", "gravel", 5), ours("pane", 12, rough=0.15), glow("hot", (1.0, 0.13, 0.0), 1.5),
-        material("SM_black", (0.012, 0.012, 0.013), 0.9), material("SM_white", (0.56, 0.55, 0.51), 0.5), hazard(),
+        material("SM_black", (0.012, 0.012, 0.013), 0.9), ours("white", 8, rough=0.5), hazard(),
         kit_mat("rust", "gravel", 3, (0.75, 0.33, 0.2)), kit_mat("coal", "gravel", 3, (0.09, 0.09, 0.1)), kit_mat("lime", "gravel", 3, (1.5, 1.45, 1.3)),
         glow("lamp", (1.0, 0.86, 0.62), 12.0), ours("red"), ours("tanwall"), glow("slab", (1.0, 0.07, 0.0), 0.9), kit_mat("slag", "gravel", 3, (0.42, 0.45, 0.52)),
         ours("frame", metal=0.2), ours("brown", metal=0.2), ours("shell", 8, metal=0.2), ours("cream", 8), ours("base", 6), ours("blue"), ours("water"), ours("motor"),
@@ -129,7 +129,7 @@ def M(kind, *place):
     return MOVE[kind][0]
 
 
-WRAP = {SH: 8.0, CM: 8.0, CO: 6.0}                                 # metres on one picture: vessels and pipes of steel plates (plates() in textures.py), concrete
+WRAP = {SH: 8.0, CM: 8.0, WH: 8.0, CO: 6.0}                                 # metres on one picture: vessels and pipes of steel plates (plates() in textures.py), concrete
 
 
 def lathe(bm, c, prof, mat, seg=28, m=None, cap=True):
@@ -168,6 +168,61 @@ def pipe(bm, pts, r, mat, seg=12, flange=None):
                 add_cyl(bm, p - d * 0.12, p + d * 0.12, r * 1.16, mat, seg)
     for p in pts[1:-1]:
         lathe(bm, p, [(r * 1.03 * math.cos(t), r * 1.03 * math.sin(t)) for t in (-1.5, -1.0, -0.5, 0, 0.5, 1.0, 1.5)], mat, seg)
+
+
+def fan(bm, x, y, z, r, h=0.55):
+    """A fan on a roof: a ring of sheet metal, five blades over a dark hole, a guard."""
+    lathe(bm, (x, y, z), [(r + 0.12, 0), (r, 0.14), (r, h), (r - 0.1, h), (r - 0.1, 0.1), (0.0, 0.1)], ST, 20)
+    lathe(bm, (x, y, z), [(r - 0.13, 0.12), (r - 0.13, 0.16), (0.0, 0.16)], BK, 20)
+    lathe(bm, (x, y, z), [(0.24 * r, 0.16), (0.24 * r, h - 0.12), (0.0, h - 0.08)], FR, 10)
+    for i in range(5):
+        t = 2 * math.pi * i / 5
+        c, s = math.cos(t), math.sin(t)
+        q = [(0.2 * r, -0.10 * r, 0.24), (0.88 * r, -0.22 * r, 0.22), (0.88 * r, 0.16 * r, 0.38), (0.2 * r, 0.10 * r, 0.34)]
+        v = [bm.verts.new((x + a * c - b * s, y + a * s + b * c, z + e + d)) for d in (0.0, 0.03) for a, b, e in q]
+        for idx in BOX_FACES:
+            bm.faces.new([v[i] for i in idx]).material_index = GR
+    for k in range(4):
+        t = math.pi * k / 4
+        a, b = r * math.cos(t), r * math.sin(t)
+        add_beam(bm, (x - a, y - b, z + h), (x + a, y + b, z + h), 0.045, 0.045, FR)
+    lathe(bm, (x, y, z), [(0.5 * r, h - 0.02), (0.5 * r + 0.05, h - 0.02), (0.5 * r + 0.05, h + 0.03), (0.5 * r, h + 0.03), (0.5 * r, h - 0.02)], FR, 14, None, False)
+
+
+def cooler(bm, x0, y0, z, x1, y1, h, fans=2):
+    """An air cooler as it stands on a roof: legs, a painted housing, coils behind slats on both long sides, fans on top."""
+    for x in (x0 + 0.3, x1 - 0.5):
+        for y in (y0 + 0.2, y1 - 0.4):
+            add_box(bm, (x, y, z), (x + 0.2, y + 0.2, z + 0.42), FR)
+    a, b = z + 0.4, z + 0.4 + h
+    add_box(bm, (x0, y0, a), (x1, y1, a + 0.3), WH)
+    add_box(bm, (x0, y0, b - 0.35), (x1, y1, b), WH)
+    add_box(bm, (x0 + 0.08, y0 + 0.16, a + 0.3), (x1 - 0.08, y1 - 0.16, b - 0.35), BK)           # the coils
+    xm = (x0 + x1) / 2
+    for p, q in ((x0, x0 + 0.24), (xm - 0.12, xm + 0.12), (x1 - 0.24, x1)):
+        add_box(bm, (p, y0, a + 0.3), (q, y1, b - 0.35), WH)
+    n = max(3, round((h - 0.65) / 0.21))
+    for i in range(n):                                                             # slats, tilted against the rain
+        s = a + 0.3 + (h - 0.65) * (i + 0.5) / n
+        for y, d in ((y0, 1), (y1, -1)):
+            for p, q in ((x0 + 0.24, xm - 0.12), (xm + 0.12, x1 - 0.24)):
+                v = [bm.verts.new((x, y + d * e, s + f)) for f in (-0.02, 0.02) for x, e, f2 in ((p, 0.03, 0), (q, 0.03, 0), (q, 0.17, 1), (p, 0.17, 1)) for f in (f + 0.09 * f2 - 0.045,)]
+                for idx in BOX_FACES:
+                    bm.faces.new([v[i] for i in idx]).material_index = ST
+    add_box(bm, (x1, y0 + 0.5, a + 0.35), (x1 + 0.22, y0 + 1.3, b - 0.4), GR)                  # switch box
+    for k in range(fans):
+        fan(bm, x0 + (x1 - x0) * (k + 0.5) / fans, (y0 + y1) / 2, b, min((x1 - x0) / fans, y1 - y0) / 2 - 0.28)
+
+
+def dish(bm, m, r):
+    """A dish aerial that looks along Z of m: a hollow shell with a rim, a horn on three struts, its bearing at the back."""
+    lathe(bm, (0, 0, 0), [(0.12, 0), (0.5 * r, 0.07 * r), (0.8 * r, 0.19 * r), (r, 0.32 * r), (0.98 * r, 0.32 * r + 0.05), (0.78 * r, 0.19 * r + 0.06), (0.48 * r, 0.07 * r + 0.06), (0.0, 0.07)], WH, 24, m)
+    lathe(bm, (0, 0, 0), [(r - 0.01, 0.30 * r), (r + 0.07, 0.30 * r), (r + 0.07, 0.34 * r + 0.06), (r - 0.01, 0.34 * r + 0.06), (r - 0.01, 0.30 * r)], FR, 24, m, False)
+    for k in range(3):
+        t = 2 * math.pi * k / 3 + 0.5
+        add_beam(bm, m @ Vector((0.93 * r * math.cos(t), 0.93 * r * math.sin(t), 0.30 * r)), m @ Vector((0.08 * math.cos(t), 0.08 * math.sin(t), 0.95 * r)), 0.05, 0.05, FR)
+    lathe(bm, (0, 0, 0), [(0.10, 0.86 * r), (0.17, 0.90 * r), (0.17, 1.06 * r), (0.0, 1.10 * r)], DK, 10, m)
+    lathe(bm, (0, 0, 0), [(0.3, -0.45), (0.3, -0.05), (0.42, 0.05), (0.0, 0.055)], FR, 12, m)
 
 
 def gable(bm, x0, x1, y0, y1, z0, h, mat, over=0.8, t=0.35):
@@ -1004,14 +1059,31 @@ def build_oxygen(b):
         pass
     lathe(b, (0, 0, 0), [(1.55, 0), (1.55, 0.12), (1.1, 0.12), (1.1, 0)], GR, 28, T(183.4, 48.32, 29.4) @ R("X", 90))
     for i in range(3):
-        lathe(b, (164.4 + i * 5.6, 38.6, 0), [(2.2, 1.0), (2.4, 1.8), (2.4, 14), (1.6, 15.2), (0.4, 15.6)], WH, 24)
+        lathe(b, (164.4 + i * 5.6, 38.6, 0), [(1.0, 0.75), (2.1, 1.2), (2.4, 1.9), (2.4, 13.8), (2.15, 14.6), (1.5, 15.2), (0.7, 15.5), (0.0, 15.6)], WH, 28)
+        x, y = 164.4 + i * 5.6, 38.6
+        lathe(b, (x, y, 0), [(2.7, 0.2), (2.7, 0.5)], CO, 24)
+        lathe(b, (x, y, 0), [(1.85, 0.5), (1.85, 1.25), (1.7, 1.25), (1.7, 0.5)], FR, 20)          # the skirt it stands on
+        for z in (4.6, 12.6):
+            lathe(b, (x, y, 0), [(2.38, z), (2.47, z), (2.47, z + 0.2), (2.38, z + 0.2)], ST, 28)
+        lathe(b, (0, 0, 0), [(0.5, 0), (0.5, 0.22), (0.6, 0.22), (0.6, 0.34), (0.0, 0.34)], ST, 16, T(x - 1.45, y + 1.85, 3.2) @ R("Z", 38) @ R("X", -90))      # manhole
+        for a in (0.75, 1.25):                                                     # ladder
+            add_beam(b, (x + a, y + 2.62, 0.5), (x + a, y + 2.62, 15.0), 0.08, 0.08, FR)
+        for k in range(24):
+            add_box(b, (x + 0.75, y + 2.59, 0.9 + k * 0.58), (x + 1.25, y + 2.65, 0.95 + k * 0.58), FR)
+        for z in (3.4, 7.6, 11.6):
+            for a in (0.75, 1.25):
+                add_box(b, (x + a - 0.04, y + 2.0, z), (x + a + 0.04, y + 2.62, z + 0.08), FR)
+        pipe(b, [(x - 0.6, y + 1.5, 0.95), (x - 0.6, y + 3.3, 0.95)], 0.16, ST, 8)              # liquid oxygen to the header
+        lathe(b, (x - 0.6, y + 2.45, 0.95), [(0.24, 0.0), (0.24, 0.35), (0.07, 0.4), (0.07, 0.75), (0.26, 0.76), (0.26, 0.82), (0.0, 0.83)], RD, 10)
         lathe(b, (164.4 + i * 5.6, 38.6, 0), [(2.5, 9.0), (2.5, 10.2)], GR, 24)
     lathe(b, (0, 0, 0), [(1.1, 0), (1.1, 0.14)], WH, 28, T(183.4, 48.32, 29.4) @ R("X", 90))
     pipe(b, [(164.4, 38.6, 15.6), (164.4, 38.6, 17), (178.6, 38.6, 17), (178.6, 38.6, 9.9), (184.5, 38.6, 9.9), (184.5, 48.4, 9.9)], 0.35, FR, 8)
     add_box(b, (180, 36.5, 0.2), (190.5, 45, 7), GR)
     add_box(b, (179.7, 36.2, 7), (190.8, 45.3, 7.4), ST)
     for i in range(3):
-        lathe(b, (182 + i * 3.3, 42.4, 7.4), [(1.3, 0), (1.3, 1.3)], DK, 18)
+        lathe(b, (182 + i * 3.3, 42.4, 7.4), [(1.4, 0), (1.4, 0.7)], GR, 20)
+        fan(b, 182 + i * 3.3, 42.4, 8.1, 1.3)
+    pipe(b, [(163.4, 41.9, 0.95), (180.0, 41.9, 0.95)], 0.2, ST, 8, 5)
 
 
 WATER = 229.0                                                      # the port for water: tile 114 of the last row
@@ -1155,7 +1227,8 @@ def build_control():
     windows_x(c, 161.15, 28, 36.8, 20.4, 22.9, 1.45)
     add_box(c, (160.4, 27.2, 23.2), (172.8, 37.6, 23.7), GR)
     lathe(c, (169.5, 34.6, 23.7), [(0.25, 0), (0.25, 1.4)], ST, 10)
-    lathe(c, (0, 0, 0), [(0.2, 0), (1.3, 0.35), (1.7, 0.8)], WH, 20, T(169.5, 34.6, 25.1) @ R("Y", 40))
+    lathe(c, (169.5, 34.6, 23.7), [(0.6, 0), (0.6, 0.12)], FR, 12)
+    dish(c, T(169.65, 34.6, 25.45) @ R("Y", 40), 1.7)
     add_cyl(c, (163, 35.4, 23.7), (163, 35.4, 31), 0.09, ST, 6)
 
 
@@ -1267,7 +1340,7 @@ def build_power():
         for s in (-1, 1):
             for k in range(7):
                 add_box(p, (x + s * 2.4 - 0.0, 84.4 + k * 0.8, 1.2), (x + s * 3.6, 84.7 + k * 0.8, 4.6), ST) if s > 0 else add_box(p, (x - 3.6, 84.4 + k * 0.8, 1.2), (x - 2.4, 84.7 + k * 0.8, 4.6), ST)
-        add_cyl(p, (x - 1.6, 91.0, 6.4), (x + 1.6, 91.0, 6.4), 0.7, WH, 16)
+        lathe(p, (0, 0, 0), [(0.0, 0), (0.5, 0.05), (0.7, 0.25), (0.7, 2.95), (0.5, 3.15), (0.0, 3.2)], WH, 16, T(x - 1.6, 91.0, 6.4) @ R("Y", 90))
         for k in (-1.4, 0, 1.4):
             lathe(p, (x + k, 86.0, 5.4), [(0.3, 0), (0.42, 0.4), (0.3, 0.8), (0.42, 1.2), (0.3, 1.6), (0.12, 2.6)], RD, 12)
             pipe(p, [(x + k, 86.0, 8.0), (x + k, 95.0, 11.6)], 0.06, DK, 6)
@@ -1361,7 +1434,7 @@ def build_heat():
     for k in range(8):
         q = 83.0 + k * 2.0
         add_box(h, (bx - 4.0, q - 0.15, 8.4), (bx + 4.0, q + 0.15, 21.6), GR)
-    add_cyl(h, (bx, 82.6, 25.6), (bx, 97.4, 25.6), 1.4, WH, 24)
+    lathe(h, (0, 0, 0), [(0.0, -0.45), (0.7, -0.35), (1.2, -0.05), (1.4, 0.4), (1.4, 14.4), (1.2, 14.85), (0.7, 15.15), (0.0, 15.25)], WH, 24, T(bx, 82.6, 25.6) @ R("X", -90))
     for q in (84.6, 90.0, 95.4):
         add_cyl(h, (bx, q - 0.3, 25.6), (bx, q + 0.3, 25.6), 1.5, FR, 24)
     deck(h, bx - 4.8, 81.6, bx + 4.8, 98.4, 24.2)
@@ -1457,13 +1530,15 @@ def build_server():
     add_box(s, (x0 - 0.3, y0 - 0.3, 11.0), (x1 + 0.3, y1 + 0.3, 11.5), GR)
     for k in range(3):                                                             # coolers with fans
         q = y0 + 2.0 + k * 4.6
-        add_box(s, (x0 + 1.2, q, 11.9), (x0 + 7.0, q + 3.4, 13.9), WH)
-        for a in (2.7, 5.5):
-            lathe(s, (x0 + a, q + 1.7, 13.9), [(1.15, 0), (1.15, 0.5)], DK, 20)
+        cooler(s, x0 + 1.2, q, 11.5, x0 + 7.0, q + 3.4, 2.0)
+        for a in (0.9, 1.4):                                                       # cold and warm water
+            pipe(s, [(x0 + 0.75 - (a - 0.9) * 0.8, q + a, 11.75), (x0 + 0.75 - (a - 0.9) * 0.8, q + a, 12.6), (x0 + 1.3, q + a, 12.6)], 0.09, WB if a < 1 else ST, 8)
+    for k, x in enumerate((x0 + 0.75, x0 + 0.35)):
+        pipe(s, [(x, y0 + 1.4, 11.75), (x, y0 + 13.6, 11.75)], 0.13, ST if k else WB, 8)
     lattice(s, (x1 - 2.4, y1 - 2.4, 11.5), (x1 - 2.39, y1 - 2.4, 11.51), 11.0, 0.9, FR, 3.0, 0.1)
     add_box(s, (x1 - 2.7, y1 - 2.7, 11.5), (x1 - 2.1, y1 - 2.1, 24.0), FR)
     for z in (17.0, 21.0):
-        lathe(s, (0, 0, 0), [(0.2, 0), (1.1, 0.3), (1.4, 0.7)], WH, 20, T(x1 - 2.4, y1 - 1.9, z) @ R("X", -80))
+        dish(s, T(x1 - 2.4, y1 - 1.7, z) @ R("X", -80), 1.4)
     pipe(s, [(x0 + 2, y0, 8.6), (x0 + 2, 79.2, 8.6), (x0 + 2, 79.2, 18.0)], 0.3, FR, 10)
 
 
@@ -1615,8 +1690,11 @@ def build_train(head, steel=True):
 if COPPER:
     exec(open(HERE + "copper.py", encoding="utf-8").read())
 
-HEAD = {"cells": 226.0, "cast_cells": 226.0, "cast_wheel": 226.0, "cast_anodes": 226.0, "acid": 226.0, "yard": 226.0, "bays": 226.0, "cast": 226.0, "cast_low": 226.0, "ramp": 226.0, "melt": 226.0, "arcs": 226.0, "mills": 226.0, "yard_top": 226.0, "yard_arc": 226.0, "yard_west": 226.0, "front": 226.0, "gate": 252.0, "cut": 226.0, "back": 226.0, "plan": 226.0, "game": 226.0, "module": 74.0, "clean": 226.0, "clean_back": 226.0, "evening": 257.0, "icon": 226.0, "canopy": 200.0}
+HEAD = {"server": 226.0, "tanks": 226.0, "dish": 226.0, "cells": 226.0, "cast_cells": 226.0, "cast_wheel": 226.0, "cast_anodes": 226.0, "acid": 226.0, "yard": 226.0, "bays": 226.0, "cast": 226.0, "cast_low": 226.0, "ramp": 226.0, "melt": 226.0, "arcs": 226.0, "mills": 226.0, "yard_top": 226.0, "yard_arc": 226.0, "yard_west": 226.0, "front": 226.0, "gate": 252.0, "cut": 226.0, "back": 226.0, "plan": 226.0, "game": 226.0, "module": 74.0, "clean": 226.0, "clean_back": 226.0, "evening": 257.0, "icon": 226.0, "canopy": 200.0}
 VIEWS = {   # camera, target, lens, hidden groups
+    "server": ((197, 121, 27), (211, 92, 11), 38, ("train",)),
+    "tanks": ((197, 80, 23), (211, 52.6, 8), 34, ("train", "filter", "chimney", "opt_heat", "opt_electrode", "opt_cool", "opt_server")),
+    "dish": ((224, 34, 33), (208.5, 48.8, 25), 40, ("train",)),
     "front": ((338, -160, 118), (124, 34, 21), 41, ()),
     "gate": ((236, -21, 8.5), (176, 14, 12.0), 27, ()),
     "cut": ((160, -96, 84), (93, 23, 6), 40, ("rail_roof", "prod_roof", "dock_roof", "tower_top")),
@@ -1769,7 +1847,7 @@ def light_and_camera(view, cycles):
         o = bpy.data.objects.new("L%d" % i, l)
         o.location = (x, y, z)
         sc.collection.objects.link(o)
-    sun.rotation_euler = (math.radians(84 if eve else 50), 0, math.radians({"yard": 200, "cells": 200, "cast_cells": 200, "cast_wheel": 200, "cast_anodes": 200, "acid": 200, "yard_arc": 200, "bays": 200, "arcs": 200, "mills": 170, "cast": 200, "cast_low": 200, "ramp": 150, "yard_west": 160, "back": 200, "clean_back": 200, "evening": 62, "module": -62}.get(view, 24)))
+    sun.rotation_euler = (math.radians(84 if eve else 50), 0, math.radians({"yard": 200, "server": 200, "tanks": 200, "cells": 200, "cast_cells": 200, "cast_wheel": 200, "cast_anodes": 200, "acid": 200, "yard_arc": 200, "bays": 200, "arcs": 200, "mills": 170, "cast": 200, "cast_low": 200, "ramp": 150, "yard_west": 160, "back": 200, "clean_back": 200, "evening": 62, "module": -62}.get(view, 24)))
     w = bpy.data.worlds.new("W")
     sc.world = w
     w.use_nodes = True

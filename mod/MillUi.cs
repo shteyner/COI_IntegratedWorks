@@ -191,7 +191,7 @@ internal static class MillUi {
         MillOption goal() => mill() is Machine own && own.ConstructionState is ConstructionState.PreparingUpgrade or ConstructionState.BeingUpgraded
             && window.Context.UpgradesManager.TryGetPendingUpgrade(mill(), out OngoingReplacementData works) && MillKinds.TryGet(works.NewProto, out MillKind kind) ? kind.Options : now().Options;
 
-        var columns = new[] { new Column(2.pt()), new Column(2.pt()) };
+        var columns = new[] { new Column(2.pt()), new Column(2.pt()), new Column(2.pt()) };      // two would not leave room for the last system on a screen 1080 high
         for (int i = 0; i < MillKinds.Options.Length; i++) {
             MillOption option = MillKinds.Options[i];
             LocStr name = MillStrings.Of(option, false).name;
@@ -227,11 +227,9 @@ internal static class MillUi {
             });
             var row = new Row(2.pt()) { new ToggleButtonGroupRow { button }, new Column { new Label(name).FontBold(), state }.AlignItemsStart() }.AlignItemsCenter();
             window.Observe(() => turned() != null).Do(there => row.Visible(there));      // a steel mill makes no acid
-            columns[i * 2 / (MillKinds.Options.Length + 1)].Add(row);
+            columns[i * columns.Length / MillKinds.Options.Length].Add(row);
         }
-        PanelWithHeader panel = window.AddPanelWithHeader(new Row(4.pt()) {
-            columns[0].AlignItemsStretch().FlexGrow(1f, 50.Percent()), columns[1].AlignItemsStretch().FlexGrow(1f, 50.Percent()),
-        }.AlignItemsStart());
+        PanelWithHeader panel = window.AddPanelWithHeader(new Row(2.pt()) { columns[0].AlignItemsStretch(), columns[1].AlignItemsStretch(), columns[2].AlignItemsStretch() }.AlignItemsStart().JustifyItemsSpaceBetween());
         panel.Header.Add(new Label(MillStrings.Systems).Tooltip(MillStrings.SystemsTooltip.AsFormatted).FontBold());
         window.Observe(() => mill() != null).Do(own => panel.Visible(own));
 
